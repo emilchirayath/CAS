@@ -1,0 +1,1318 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2f2f7">
+  <title>Cassie — Vehicle Safety Assistant</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --grouped: #f2f2f7;
+      --surface: rgba(255, 255, 255, .76);
+      --surface-strong: rgba(255, 255, 255, .9);
+      --hairline: rgba(60, 60, 67, .13);
+      --text: #1c1c1e;
+      --secondary: #6e6e73;
+      --tertiary: #8e8e93;
+      --blue: #007aff;
+      --green: #34c759;
+      --amber: #ff9500;
+      --red: #ff3b30;
+      --map-bg: rgba(242, 242, 247, .72);
+      --lane-line: rgba(60, 60, 67, .16);
+      background: var(--grouped);
+      color: var(--text);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --grouped: #000;
+        --surface: rgba(28, 28, 30, .76);
+        --surface-strong: rgba(44, 44, 46, .88);
+        --hairline: rgba(255, 255, 255, .12);
+        --text: #f5f5f7;
+        --secondary: #a1a1a6;
+        --tertiary: #8e8e93;
+        --map-bg: rgba(28, 28, 30, .7);
+        --lane-line: rgba(255, 255, 255, .14);
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--grouped); }
+    button { font: inherit; }
+    .topbar {
+      position: sticky;
+      z-index: 5;
+      top: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      padding: 14px max(24px, calc((100vw - 1440px) / 2));
+      border-bottom: 1px solid var(--hairline);
+      background: color-mix(in srgb, var(--grouped) 78%, transparent);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; min-width: max-content; }
+    .brand-mark {
+      display: grid;
+      width: 40px;
+      height: 40px;
+      place-items: center;
+      border-radius: 13px;
+      object-fit: cover;
+      color: white;
+      background: linear-gradient(145deg, #39a2ff, #0066db);
+      box-shadow: 0 5px 16px rgba(0, 122, 255, .22);
+    }
+    .brand-mark svg { width: 23px; height: 23px; }
+    h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.025em; }
+    .brand-caption { margin-top: 3px; color: var(--secondary); font-size: 13px; }
+    .header-right { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+    .header-controls { position: relative; display: flex; align-items: center; gap: 8px; }
+    .connection {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 32px;
+      padding: 0 11px;
+      border: 1px solid var(--hairline);
+      border-radius: 999px;
+      color: var(--secondary);
+      background: var(--surface);
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .connection-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tertiary); }
+    .connection.connected { color: var(--green); }
+    .connection.connected .connection-dot { background: var(--green); animation: pulse 1.8s ease-in-out infinite; }
+    .connection.disconnected .connection-dot { background: var(--red); }
+    @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(52, 199, 89, .14); } }
+    .action {
+      min-height: 36px;
+      padding: 0 14px;
+      border: 1px solid var(--hairline);
+      border-radius: 999px;
+      color: var(--text);
+      background: var(--map-bg);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, .48), 0 3px 8px rgba(20, 20, 35, .1);
+      transition: transform .22s cubic-bezier(.2, .8, .2, 1), background-color .18s ease, box-shadow .18s ease;
+    }
+    .action:hover { background: var(--surface-strong); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .56), 0 5px 11px rgba(20, 20, 35, .14); }
+    .action:active { transform: scale(.96); }
+    .action:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
+    .voice-toggle, .menu-trigger {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      place-items: center;
+      border: 1px solid var(--hairline);
+      border-radius: 50%;
+      color: var(--secondary);
+      background: var(--map-bg);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, .48), 0 3px 8px rgba(20, 20, 35, .1);
+      cursor: pointer;
+      transition: transform .22s cubic-bezier(.2, .8, .2, 1), background-color .18s ease, color .18s ease, box-shadow .18s ease;
+    }
+    .voice-toggle:hover, .menu-trigger:hover { color: var(--text); background: var(--surface-strong); }
+    .voice-toggle:active, .menu-trigger:active { transform: scale(.94); }
+    .voice-toggle:focus-visible, .menu-trigger:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
+    .voice-toggle[aria-pressed="true"] { color: var(--green); }
+    .voice-toggle svg, .menu-trigger svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .voice-wave { display: none; }
+    .voice-toggle[aria-pressed="true"] .voice-wave { display: block; }
+    .voice-toggle[aria-pressed="true"] .voice-slash { display: none; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .action-menu { position: relative; }
+    .menu-trigger { list-style: none; }
+    .menu-trigger::-webkit-details-marker { display: none; }
+    .menu-panel {
+      position: absolute;
+      z-index: 8;
+      top: calc(100% + 10px);
+      right: 0;
+      display: grid;
+      min-width: 228px;
+      padding: 6px;
+      border: 1px solid var(--hairline);
+      border-radius: 17px;
+      background: var(--surface-strong);
+      box-shadow: 0 12px 32px rgba(20, 20, 35, .18);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+    }
+    .menu-item {
+      display: flex;
+      width: 100%;
+      min-height: 38px;
+      align-items: center;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 11px;
+      color: var(--text);
+      background: transparent;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 580;
+      text-align: left;
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .menu-item:hover, .menu-item:focus-visible { outline: none; background: color-mix(in srgb, var(--blue) 10%, transparent); }
+    .menu-separator { height: 1px; margin: 5px 8px; background: var(--hairline); }
+    #more-scenarios-toggle { justify-content: space-between; }
+    #more-scenarios-options { display: grid; gap: 2px; margin: 2px 0 5px 12px; padding-left: 6px; border-left: 1px solid var(--hairline); }
+    #more-scenarios-options[hidden] { display: none; }
+    .warning-banner {
+      position: fixed;
+      z-index: 20;
+      top: 14px;
+      left: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      width: max-content;
+      min-width: min(260px, calc(100vw - 28px));
+      max-width: calc(100vw - 28px);
+      padding: 14px 20px;
+      border: 1px solid var(--hairline);
+      border-radius: 18px;
+      color: var(--text);
+      background: var(--surface-strong);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, .2);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, -145%);
+      transition: opacity .32s ease, transform .42s cubic-bezier(.2, .8, .2, 1);
+    }
+    .warning-banner.visible { opacity: 1; transform: translate(-50%, 0); }
+    .warning-icon { flex: 0 0 32px; display: grid; width: 32px; height: 32px; place-items: center; border-radius: 11px; color: white; background: var(--red); font-weight: 800; }
+    .warning-banner.security .warning-icon { background: var(--amber); }
+    .warning-copy { min-width: 0; flex: 1; text-align: center; }
+    .warning-title { display: block; font-size: clamp(18px, 2vw, 22px); font-weight: 700; line-height: 1.25; }
+    .settings-panel { margin-bottom: 18px; padding: 20px; }
+    .settings-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 15px; }
+    .settings-heading h3 { margin: 0; font-size: 16px; }
+    .settings-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .setting { padding: 13px; border: 1px solid var(--hairline); border-radius: 14px; background: var(--surface-strong); }
+    .setting label { display: flex; justify-content: space-between; gap: 12px; color: var(--secondary); font-size: 14px; font-weight: 600; }
+    .setting output { color: var(--text); font-variant-numeric: tabular-nums; }
+    .setting input { display: block; width: 100%; margin: 13px 0 0; accent-color: var(--blue); }
+    .settings-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
+    .settings-buttons { display: flex; gap: 8px; }
+    #config-feedback { color: var(--secondary); font-size: 14px; }
+    #config-drawer[hidden] { display: none; }
+    main { max-width: 1440px; margin: 0 auto; padding: 28px 24px 40px; }
+    .page-heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin: 0 0 18px; }
+    .page-heading h2 { margin: 0; font-size: clamp(27px, 3vw, 35px); font-weight: 700; letter-spacing: -.045em; }
+    .page-heading p { margin: 8px 0 0; color: var(--secondary); font-size: 16px; }
+    #feedback { min-height: 22px; color: var(--secondary); font-size: 14px; text-align: right; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(350px, 1fr); gap: 20px; align-items: stretch; }
+    .column { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 18px; min-width: 0; min-height: 0; }
+    .column > .card:last-child { display: flex; min-height: 0; flex-direction: column; }
+    .layout > .card:first-child { display: flex; min-height: 0; flex-direction: column; }
+    .card {
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid var(--hairline);
+      border-radius: 20px;
+      background: var(--surface);
+      box-shadow: 0 8px 26px rgba(20, 20, 35, .045);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    .card-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 21px 22px 16px; }
+    .card-heading h3 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.015em; }
+    .eyebrow { color: var(--secondary); font-size: 12px; font-weight: 600; letter-spacing: .045em; text-transform: uppercase; }
+    .map-legend { display: flex; gap: 14px; color: var(--secondary); font-size: 13px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .legend-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); }
+    .legend-dot.braking { background: var(--red); }
+    .map-wrap { position: relative; flex: 1; min-height: 330px; margin: 0 12px 12px; overflow: hidden; border: 1px solid var(--hairline); border-radius: 14px; background-color: var(--map-bg); }
+    #map { display: block; width: 100%; height: 100%; min-height: 0; }
+    .map-caption { position: absolute; right: 12px; bottom: 10px; padding: 6px 9px; border: 1px solid var(--hairline); border-radius: 9px; color: var(--secondary); background: var(--surface); font-size: 12px; backdrop-filter: blur(12px); }
+    .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 14px 14px; }
+    .stat {
+      min-height: 112px;
+      padding: 15px;
+      border: 1px solid var(--hairline);
+      border-radius: 15px;
+      background: var(--surface-strong);
+    }
+    .stat-label { display: flex; align-items: center; gap: 8px; color: var(--secondary); font-size: 14px; font-weight: 550; }
+    .stat-icon { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 9px; color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); }
+    .stat-icon.green { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
+    .stat-icon.amber { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+    .stat-icon.red { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+    .stat-icon svg { width: 16px; height: 16px; }
+    .stat strong { display: block; margin-top: 15px; font-size: 32px; font-weight: 680; letter-spacing: -.04em; font-variant-numeric: tabular-nums; transition: color .2s ease; }
+    .stat-unit { margin-left: 4px; color: var(--secondary); font-size: 14px; font-weight: 500; letter-spacing: 0; }
+    .feed-heading { padding-bottom: 10px; }
+    #alerts { display: grid; flex: 1; min-height: 0; gap: 11px; overflow: auto; margin: 0; padding: 0 16px 16px; list-style: none; }
+    #alerts li { display: flex; gap: 13px; align-items: flex-start; padding: 14px; border: 1px solid var(--hairline); border-radius: 15px; background: var(--surface-strong); }
+    .feed-symbol { flex: 0 0 34px; display: grid; width: 34px; height: 34px; place-items: center; border-radius: 11px; color: var(--amber); background: color-mix(in srgb, var(--amber) 13%, transparent); }
+    .feed-symbol.security { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
+    .feed-symbol.critical { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+    .feed-symbol svg { width: 16px; height: 16px; }
+    .feed-copy { display: grid; min-width: 0; flex: 1; gap: 4px; }
+    .feed-title { display: block; color: var(--text); font-size: 15px; font-weight: 650; line-height: 1.4; }
+    .feed-detail { display: block; color: var(--secondary); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+    .empty-state { display: grid; justify-items: center; gap: 7px; padding: 27px 16px 31px; color: var(--secondary); text-align: center; }
+    #alerts li.empty-state { display: grid; align-content: center; border: 0; background: transparent; }
+    .empty-icon { display: grid; width: 38px; height: 38px; place-items: center; margin-bottom: 3px; border-radius: 13px; color: var(--tertiary); background: color-mix(in srgb, var(--tertiary) 12%, transparent); }
+    .empty-icon svg { width: 19px; height: 19px; }
+    .empty-state strong { color: var(--text); font-size: 15px; font-weight: 600; }
+    .empty-state span { max-width: 300px; font-size: 14px; line-height: 1.5; }
+    @media (max-width: 980px) {
+      .topbar { padding: 13px 20px; gap: 12px; }
+      .header-right { flex-wrap: nowrap; }
+      .layout { grid-template-columns: 1fr; align-items: start; }
+      .column { grid-template-rows: auto auto; }
+      .column > .card:last-child { display: block; min-height: auto; }
+      .layout > .card:first-child { display: block; min-height: auto; }
+      .map-wrap { min-height: 0; }
+      #alerts { max-height: 520px; }
+      #map { height: min(58vw, 500px); min-height: 300px; }
+    }
+    @media (min-width: 981px) and (max-height: 820px) {
+      body { display: flex; height: 100vh; flex-direction: column; }
+      .topbar { flex: 0 0 auto; }
+      main { display: flex; width: 100%; min-height: 0; flex: 1; flex-direction: column; padding-top: 12px; padding-bottom: 2px; }
+      .page-heading { flex: 0 0 auto; margin-bottom: 8px; }
+      .column { gap: 12px; }
+      .layout { min-height: 0; flex: 1; margin-bottom: 22px; }
+      .layout > .card:first-child .card-heading { padding-top: 12px; padding-bottom: 6px; }
+      .column .card:first-child .card-heading { padding-top: 12px; padding-bottom: 6px; }
+      .stats { gap: 6px; }
+      .stat { min-height: 100px; padding: 10px; }
+      .stat strong { margin-top: 8px; }
+      .feed-heading { padding-top: 12px; padding-bottom: 4px; }
+      #alerts { gap: 6px; }
+      #alerts li { padding: 9px; }
+    }
+    @media (max-width: 560px) {
+      main { padding: 22px 14px 30px; }
+      .topbar { padding-right: 14px; padding-left: 14px; }
+      .brand { min-width: 0; gap: 8px; }
+      .brand-mark { width: 34px; height: 34px; border-radius: 11px; }
+      .brand-caption { font-size: 12px; }
+      .header-right { gap: 7px; }
+      .connection { gap: 5px; padding: 0 8px; font-size: 12px; }
+      .header-controls { gap: 6px; }
+      .voice-toggle, .menu-trigger { width: 33px; height: 33px; }
+      .menu-panel { min-width: min(228px, calc(100vw - 28px)); }
+      .page-heading { align-items: flex-start; flex-direction: column; }
+      #feedback { text-align: left; }
+      .settings-fields { grid-template-columns: 1fr; }
+      .settings-footer { align-items: flex-start; flex-direction: column; }
+      .card-heading { padding-right: 16px; padding-left: 16px; }
+      .stats { padding-right: 10px; padding-left: 10px; gap: 8px; }
+      .stat { min-height: 108px; padding: 13px; }
+      .stat strong { font-size: 28px; }
+      .map-legend { gap: 8px; font-size: 12px; }
+      .map-wrap { margin-right: 8px; margin-left: 8px; }
+      #map { min-height: 280px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="warning-banner" class="warning-banner" role="alert" aria-live="assertive">
+    <span class="warning-icon" id="warning-icon">!</span>
+    <span class="warning-copy"><span class="warning-title" id="warning-title"></span></span>
+  </div>
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-mark" src="CAS.png" alt="CAS logo">
+      <div><h1>Cassie</h1><div class="brand-caption">Vehicle Safety Assistant</div></div>
+    </div>
+    <div class="header-right">
+      <div id="connection" class="connection" role="status" aria-live="polite"><span class="connection-dot"></span><span id="connection-label">Connecting</span></div>
+      <div class="header-controls">
+        <button class="voice-toggle" id="voice-toggle" type="button" aria-pressed="false" aria-label="Enable female voice announcements" title="Female voice announcements off">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 10v4h3l5 4V6l-5 4H4z"></path>
+            <path class="voice-wave" d="M16 9a5 5 0 0 1 0 6M18.5 6.5a8.5 8.5 0 0 1 0 11"></path>
+            <path class="voice-slash" d="m16 9 5 6m0-6-5 6"></path>
+          </svg>
+          <span class="sr-only" id="voice-label">Female voice announcements off</span>
+        </button>
+        <details class="action-menu" id="action-menu">
+          <summary class="menu-trigger" aria-label="Open actions menu" title="Actions menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+            <span class="sr-only">Actions menu</span>
+          </summary>
+          <nav class="menu-panel" aria-label="Simulation and report actions">
+            <button class="menu-item" id="more-scenarios-toggle" type="button" aria-expanded="false" aria-controls="more-scenarios-options">Scenarios <span aria-hidden="true">⌄</span></button>
+            <div id="more-scenarios-options" hidden>
+              <button class="menu-item" data-scenario="traffic_sudden_brake" type="button">Traffic Sudden Brake</button>
+              <button class="menu-item" data-scenario="blind_curve_brake" type="button">Blind-Curve Brake</button>
+              <button class="menu-item" data-scenario="intersection_cross" type="button">Intersection (IMA)</button>
+              <button class="menu-item" data-scenario="blind_spot_merge" type="button">Blind-Spot Merge (BSW)</button>
+              <button class="menu-item" data-scenario="turn_across_path" type="button">Turn Across Path (LTA)</button>
+              <button class="menu-item" data-scenario="stationary_hazard" type="button">Stationary Hazard</button>
+              <button class="menu-item" data-scenario="do_not_pass" type="button">Do-Not-Pass (DNPW)</button>
+              <button class="menu-item" data-scenario="wrong_way_driver" type="button">Wrong-Way Driver</button>
+              <div class="menu-separator"></div>
+              <button class="menu-item" data-scenario="spoof_attack" type="button">Spoof Attack</button>
+              <button class="menu-item" id="spoof" type="button">Inject Test Spoof</button>
+            </div>
+            <div class="menu-separator"></div>
+            <button class="menu-item" id="tune-toggle" type="button" aria-expanded="false" aria-controls="config-drawer">Tune CAS</button>
+            <div class="menu-separator"></div>
+            <a class="menu-item" id="export-report" href="/api/report" download="cassie-session-report.json">Export Report</a>
+            <a class="menu-item" id="print-report" href="/api/report?format=html" target="_blank" rel="noopener">Print Summary</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="page-heading">
+      <div><h2>Situation Overview</h2><p>Live vehicle positions, network health, and safety events.</p></div>
+      <div id="feedback" aria-live="polite"></div>
+    </div>
+    <section class="card settings-panel" id="config-drawer" hidden aria-labelledby="config-title">
+      <div class="settings-heading">
+        <div><div class="eyebrow">Live configuration</div><h3 id="config-title" style="margin-top:4px">Tune CAS</h3></div>
+        <button class="action" id="close-config" type="button" aria-label="Close settings">Close</button>
+      </div>
+      <form id="config-form">
+        <div class="settings-fields">
+          <div class="setting"><label for="critical-ttc">Critical TTC <output id="critical-ttc-value"></output></label><input id="critical-ttc" name="critical_ttc_seconds" type="range" min="0.5" max="3" step="0.1"></div>
+          <div class="setting"><label for="warning-ttc">Warning TTC <output id="warning-ttc-value"></output></label><input id="warning-ttc" name="warning_ttc_seconds" type="range" min="1.5" max="8" step="0.1"></div>
+          <div class="setting"><label for="packet-loss">Base packet drop <output id="packet-loss-value"></output></label><input id="packet-loss" name="packet_drop_rate" type="range" min="0" max="0.8" step="0.01"></div>
+          <div class="setting"><label for="radio-range">Radio range <output id="radio-range-value"></output></label><input id="radio-range" name="comm_range_m" type="range" min="50" max="1000" step="10"></div>
+          <div class="setting"><label for="channel-capacity">Channel capacity <output id="channel-capacity-value"></output></label><input id="channel-capacity" name="channel_capacity_hz" type="range" min="10" max="1000" step="10"></div>
+        </div>
+        <div class="settings-footer">
+          <div id="config-feedback" aria-live="polite">Adjust values and apply to update CAS.</div>
+          <div class="settings-buttons"><button class="action" id="reset-config" type="button">Reset Defaults</button><button class="action" type="submit">Apply Live</button></div>
+        </div>
+      </form>
+    </section>
+    <div class="layout">
+      <section class="card">
+        <div class="card-heading">
+          <div><div class="eyebrow">Live view</div><h3 style="margin-top:4px">Vehicle Map</h3></div>
+          <div class="map-legend"><span class="legend-item"><i class="legend-dot"></i>In motion</span><span class="legend-item"><i class="legend-dot braking"></i>Braking</span></div>
+        </div>
+        <div class="map-wrap">
+          <canvas id="map" aria-label="Live vehicle positions, headings, lanes, alerts, and blocked packets"></canvas>
+          <div class="map-caption">Lanes · Heading · Alerts</div>
+        </div>
+      </section>
+      <div class="column">
+        <section class="card" aria-label="Live metrics">
+          <div class="card-heading"><div><div class="eyebrow">At a glance</div><h3 style="margin-top:4px">Network &amp; Safety</h3></div></div>
+          <div class="stats">
+            <div class="stat" id="vehicle-stat"><div class="stat-label"><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M5 16h14l-1.4-6H6.4L5 16Zm2 0v2m10-2v2M4 12h16M8 10l1-3h6l1 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Vehicles</div><strong id="vehicle-count">0</strong></div>
+            <div class="stat" id="alert-stat"><div class="stat-label"><span class="stat-icon amber"><svg viewBox="0 0 24 24" fill="none"><path d="M12 4 3.8 19h16.4L12 4Zm0 5v4m0 3h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Active Alerts</div><strong id="alert-count">0</strong></div>
+            <div class="stat" id="drop-stat"><div class="stat-label"><span class="stat-icon red"><svg viewBox="0 0 24 24" fill="none"><path d="M5 8a10 10 0 0 1 14 0M8 11a6 6 0 0 1 8 0m-5 3a2 2 0 0 1 2 0m-1 4h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>Packet Loss</div><strong id="drop-rate">0<span class="stat-unit">%</span></strong></div>
+            <div class="stat" id="spoof-stat"><div class="stat-label"><span class="stat-icon green"><svg viewBox="0 0 24 24" fill="none"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Spoofs Blocked</div><strong id="spoofs">0</strong></div>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-heading feed-heading"><div><div class="eyebrow">Live updates</div><h3 style="margin-top:4px">Alerts &amp; Security Feed</h3></div></div>
+          <ul id="alerts" aria-live="polite">
+            <li class="empty-state"><span class="empty-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Zm-8 12h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><strong>All quiet for now</strong><span>Safety alerts and security events will appear here as they happen.</span></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script>
+    const canvas = document.getElementById("map");
+    const ctx = canvas.getContext("2d");
+    const connection = document.getElementById("connection");
+    const connectionLabel = document.getElementById("connection-label");
+    const feedback = document.getElementById("feedback");
+    let latest = { vehicles: [], alerts: [], radio: {}, metrics: {}, security_events: [] };
+    const feedNodes = new Map();
+    const seenAlertEvents = new Set();
+    const seenSecurityEvents = new Set();
+    const seenScenarioRuns = new Set();
+    const spoofGhostSeenAt = new Map();
+    const spoofGhostLifetimeMs = 5000;
+    let spoofGhostExpiryTimer = null;
+    const defaultConfig = {
+      critical_ttc_seconds: 1.5,
+      warning_ttc_seconds: 3.0,
+      packet_drop_rate: 0.01,
+      comm_range_m: 300,
+      channel_capacity_hz: 300
+    };
+    const configControls = {
+      critical_ttc_seconds: ["critical-ttc", "critical-ttc-value", " s"],
+      warning_ttc_seconds: ["warning-ttc", "warning-ttc-value", " s"],
+      packet_drop_rate: ["packet-loss", "packet-loss-value", "%"],
+      comm_range_m: ["radio-range", "radio-range-value", " m"],
+      channel_capacity_hz: ["channel-capacity", "channel-capacity-value", " Hz"]
+    };
+    let hasInitialSnapshot = false;
+    let voiceEnabled = false;
+    let scenarioAnnouncementId = 0;
+    let pendingVoiceListener = null;
+    let pendingVoiceTimer = null;
+    let bannerTimer = null;
+    const scenarioVoiceNames = {
+      traffic_sudden_brake: "Traffic Sudden Brake",
+      blind_curve_brake: "Blind-Curve Brake",
+      intersection_cross: "Intersection",
+      blind_spot_merge: "Blind-Spot Merge",
+      turn_across_path: "Turn Across Path",
+      stationary_hazard: "Stationary Hazard",
+      do_not_pass: "Do Not Pass",
+      wrong_way_driver: "Wrong-Way Driver",
+      spoof_attack: "Spoof Attack"
+    };
+
+    function themeColor(variable) {
+      return getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
+    }
+
+    function vehicleMapName(vehicle) {
+      const id = String(vehicle.vehicle_id || "");
+      const suffixNames = [
+        ["BLOCKING_TRUCK", "Blocking truck"],
+        ["BLIND_SPOT", "Blind-spot vehicle"],
+        ["WRONG_WAY", "Wrong-way"],
+        ["ADJACENT", "Adjacent"],
+        ["ONCOMING", "Oncoming"],
+        ["DISABLED", "Disabled"],
+        ["TURNING", "Turning"],
+        ["HOST", "Host"],
+        ["LEAD", "Lead"],
+        ["CROSS", "Cross traffic"],
+        ["TRUCK", "Truck"]
+      ];
+      for (const [suffix, name] of suffixNames) {
+        if (new RegExp(`(?:^|_)${suffix}$`, "i").test(id)) return name;
+      }
+      return id;
+    }
+
+    function readableLabel(value) {
+      return String(value || "")
+        .replaceAll("_", " ")
+        .toLowerCase()
+        .replace(/\b[a-z]/g, letter => letter.toUpperCase());
+    }
+
+    function securityEventKey(event) {
+      return event.event_id || `${event.timestamp}:${event.vehicle_id}:${event.receiver_id}`;
+    }
+
+    function draw() {
+      const ratio = window.devicePixelRatio || 1;
+      const box = canvas.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      canvas.width = Math.round(box.width * ratio);
+      canvas.height = Math.round(box.height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const width = box.width, height = box.height;
+      ctx.clearRect(0, 0, width, height);
+      const vehicles = latest.vehicles || [];
+      const securityEvents = latest.security_events || [];
+      const rejectedEvents = securityEvents.filter(event => !event.accepted);
+      const currentRejectedKeys = new Set(rejectedEvents.map(securityEventKey));
+      for (const event of rejectedEvents) {
+        const key = securityEventKey(event);
+        if (!spoofGhostSeenAt.has(key)) spoofGhostSeenAt.set(key, Date.now());
+      }
+      for (const key of spoofGhostSeenAt.keys()) {
+        if (!currentRejectedKeys.has(key)) spoofGhostSeenAt.delete(key);
+      }
+      const now = Date.now();
+      const ghosts = rejectedEvents
+        .filter(event => {
+          const seenAt = spoofGhostSeenAt.get(securityEventKey(event));
+          return Number.isFinite(seenAt) && now - seenAt < spoofGhostLifetimeMs;
+        })
+        .slice(0, 2)
+        .map(event => {
+          if (Number.isFinite(event.x) && Number.isFinite(event.y)) return event;
+          const receiver = vehicles.find(vehicle => vehicle.vehicle_id === event.receiver_id);
+          if (!receiver) return null;
+          return {
+            ...event,
+            x: receiver.x + Math.cos(receiver.heading_rad) * 10,
+            y: receiver.y + Math.sin(receiver.heading_rad) * 10
+          };
+        })
+        .filter(Boolean);
+      if (spoofGhostExpiryTimer) clearTimeout(spoofGhostExpiryTimer);
+      const nextGhostExpiry = Math.min(...ghosts.map(event =>
+        spoofGhostSeenAt.get(securityEventKey(event)) + spoofGhostLifetimeMs
+      ));
+      if (Number.isFinite(nextGhostExpiry)) {
+        spoofGhostExpiryTimer = setTimeout(() => {
+          spoofGhostExpiryTimer = null;
+          draw();
+        }, Math.max(0, nextGhostExpiry - now + 1));
+      }
+      if (!vehicles.length && !ghosts.length) {
+        ctx.fillStyle = themeColor("--secondary");
+        ctx.font = "500 13px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Waiting for simulation data", width / 2, height / 2);
+        return;
+      }
+      const points = [...vehicles, ...ghosts];
+      const xs = points.map(point => Number(point.x) || 0);
+      const ys = points.map(point => Number(point.y) || 0);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      const pad = 54;
+      const spanX = Math.max(80, maxX - minX + 80);
+      const spanY = Math.max(80, maxY - minY + 80);
+      const scale = Math.max(.01, Math.min((width - pad * 2) / spanX, (height - pad * 2) / spanY));
+      const offsetX = (width - spanX * scale) / 2;
+      const offsetY = (height - spanY * scale) / 2;
+      const pointX = x => offsetX + (x - minX + 40) * scale;
+      const pointY = y => height - offsetY - (y - minY + 40) * scale;
+      const worldPoint = (along, lateral) => ({
+        x: along,
+        y: lateral
+      });
+      const toCanvas = point => ({ x: pointX(point.x), y: pointY(point.y) });
+      const laneGroups = [];
+      for (const vehicle of vehicles) {
+        const heading = Number(vehicle.heading_rad) || 0;
+        const group = laneGroups.find(candidate => {
+          if (vehicle.lane_id !== null && vehicle.lane_id !== undefined) {
+            return candidate.laneId === vehicle.lane_id;
+          }
+          if (candidate.laneId !== null) return false;
+          const delta = heading - candidate.heading;
+          const lateral = Math.abs(
+            -Math.sin(candidate.heading) * (vehicle.x - candidate.origin.x)
+            + Math.cos(candidate.heading) * (vehicle.y - candidate.origin.y)
+          );
+          return Math.abs(Math.cos(delta)) > Math.cos(Math.PI / 6) && lateral <= 3.0;
+        });
+        if (group) {
+          group.vehicles.push(vehicle);
+        } else {
+          laneGroups.push({
+            laneId: vehicle.lane_id ?? null,
+            heading,
+            origin: { x: vehicle.x, y: vehicle.y },
+            vehicles: [vehicle]
+          });
+        }
+      }
+      for (const group of laneGroups) {
+        const dx = Math.cos(group.heading), dy = Math.sin(group.heading);
+        const nx = -dy, ny = dx;
+        const along = group.vehicles.map(vehicle => vehicle.x * dx + vehicle.y * dy);
+        const lateral = group.vehicles.map(vehicle => vehicle.x * nx + vehicle.y * ny);
+        let start = Math.min(...along) - 24;
+        let end = Math.max(...along) + 24;
+        if (end - start < 56) {
+          const middle = (start + end) / 2;
+          start = middle - 28;
+          end = middle + 28;
+        }
+        const laneCenter = lateral.reduce((sum, value) => sum + value, 0) / lateral.length;
+        ctx.strokeStyle = themeColor("--lane-line");
+        ctx.lineWidth = 1;
+        for (const offset of [-1.8, 1.8]) {
+          const first = toCanvas(worldPoint(dx * start + nx * (laneCenter + offset), dy * start + ny * (laneCenter + offset)));
+          const last = toCanvas(worldPoint(dx * end + nx * (laneCenter + offset), dy * end + ny * (laneCenter + offset)));
+          ctx.beginPath();
+          ctx.moveTo(first.x, first.y);
+          ctx.lineTo(last.x, last.y);
+          ctx.stroke();
+        }
+      }
+
+      const positions = new Map(vehicles.map(vehicle => [
+        vehicle.vehicle_id,
+        toCanvas({ x: vehicle.x, y: vehicle.y })
+      ]));
+      const ghostPoints = ghosts.map(ghost => ({
+        event: ghost,
+        point: toCanvas({ x: ghost.x, y: ghost.y })
+      }));
+      const markerPositions = [...positions.values(), ...ghostPoints.map(item => item.point)];
+      const blue = themeColor("--blue");
+      const red = themeColor("--red");
+      const amber = themeColor("--amber");
+      const text = themeColor("--text");
+      const labelBoxes = [];
+      const drawLabel = (label, x, y, anchor) => {
+        ctx.font = "550 12px -apple-system, BlinkMacSystemFont, sans-serif";
+        const labelWidth = Math.min(ctx.measureText(label).width + 12, Math.max(60, width - 12));
+        const labelHeight = 20;
+        const candidates = [
+          { x: x + 11, y: y - labelHeight - 4 },
+          { x: x + 11, y: y + 4 },
+          { x: x - labelWidth - 11, y: y - labelHeight - 4 },
+          { x: x - labelWidth - 11, y: y + 4 },
+          { x: x - labelWidth / 2, y: y - labelHeight - 11 },
+          { x: x - labelWidth / 2, y: y + 11 }
+        ];
+        let best = null;
+        let bestOverlap = Infinity;
+        for (const candidate of candidates) {
+          const rect = {
+            x: Math.max(4, Math.min(width - labelWidth - 4, candidate.x)),
+            y: Math.max(4, Math.min(height - labelHeight - 4, candidate.y)),
+            width: labelWidth,
+            height: labelHeight
+          };
+          const overlap = labelBoxes.reduce((sum, other) => {
+            const overlapX = Math.max(0, Math.min(rect.x + rect.width, other.x + other.width) - Math.max(rect.x, other.x));
+            const overlapY = Math.max(0, Math.min(rect.y + rect.height, other.y + other.height) - Math.max(rect.y, other.y));
+            return sum + overlapX * overlapY;
+          }, 0);
+          const markerOverlap = markerPositions.reduce((sum, point) => {
+            if (point === anchor) return sum;
+            return sum + (
+              point.x >= rect.x - 8
+              && point.x <= rect.x + rect.width + 8
+              && point.y >= rect.y - 8
+              && point.y <= rect.y + rect.height + 8
+                ? 1
+                : 0
+            );
+          }, 0);
+          const score = overlap * 100000 + markerOverlap * 10000;
+          if (score < bestOverlap) {
+            best = rect;
+            bestOverlap = score;
+          }
+          if (score === 0) break;
+        }
+        if (!best) return;
+        labelBoxes.push(best);
+        ctx.fillStyle = themeColor("--surface-strong");
+        ctx.fillRect(best.x, best.y, best.width, best.height);
+        ctx.fillStyle = text;
+        ctx.textAlign = "left";
+        ctx.fillText(label, best.x + 6, best.y + 14, best.width - 12);
+      };
+
+      const conflictPairs = new Set();
+      for (const alert of latest.alerts || []) {
+        const first = positions.get(alert.vehicle_id);
+        const second = positions.get(alert.other_vehicle_id);
+        if (!first || !second) continue;
+        const pairKey = [alert.vehicle_id, alert.other_vehicle_id].sort().join(":");
+        if (conflictPairs.has(pairKey)) continue;
+        conflictPairs.add(pairKey);
+        const color = alert.severity === "critical" ? red : amber;
+        ctx.beginPath();
+        ctx.moveTo(first.x, first.y);
+        ctx.lineTo(second.x, second.y);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (const point of [first, second]) {
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, 10, 0, Math.PI * 2);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      for (const [index, vehicle] of vehicles.entries()) {
+        const { x, y } = positions.get(vehicle.vehicle_id);
+        const heading = Number(vehicle.heading_rad) || 0;
+        const vectorLength = 18;
+        const endX = x + Math.cos(heading) * vectorLength;
+        const endY = y - Math.sin(heading) * vectorLength;
+        const markerColor = vehicle.is_disabled || vehicle.braking
+          ? red
+          : vehicle.turn_signal !== "none"
+            ? amber
+            : index === 0 ? blue : themeColor("--secondary");
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(endX, endY);
+        ctx.strokeStyle = markerColor;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        const angle = Math.atan2(endY - y, endX - x);
+        ctx.beginPath();
+        ctx.moveTo(endX, endY);
+        ctx.lineTo(endX - 5 * Math.cos(angle - 0.55), endY - 5 * Math.sin(angle - 0.55));
+        ctx.lineTo(endX - 5 * Math.cos(angle + 0.55), endY - 5 * Math.sin(angle + 0.55));
+        ctx.closePath();
+        ctx.fillStyle = markerColor;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = markerColor;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = themeColor("--surface-strong");
+        ctx.stroke();
+        const status = vehicle.is_disabled
+          ? "Disabled"
+          : vehicle.braking
+            ? "Braking"
+            : vehicle.turn_signal === "left"
+              ? "Left"
+              : vehicle.turn_signal === "right"
+                ? "Right"
+                : vehicle.turn_signal === "hazard"
+                  ? "Hazard"
+                  : Math.abs(Number(vehicle.yaw_rate) || 0) > 0.15 ? "Turning" : "";
+        const speed = `${Math.round((Number(vehicle.speed_mps) || 0) * 3.6)} km/h`;
+        drawLabel(
+          `${vehicleMapName(vehicle)} · ${speed}${status ? ` · ${status}` : ""}`,
+          x,
+          y,
+          positions.get(vehicle.vehicle_id)
+        );
+      }
+
+      for (const { point } of ghostPoints) {
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, 8, 0, Math.PI * 2);
+        ctx.strokeStyle = red;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(point.x - 4, point.y - 4);
+        ctx.lineTo(point.x + 4, point.y + 4);
+        ctx.moveTo(point.x + 4, point.y - 4);
+        ctx.lineTo(point.x - 4, point.y + 4);
+        ctx.stroke();
+        drawLabel("Spoof blocked", point.x, point.y, point);
+      }
+    }
+
+    function bumpCounter(id, value, displayValue) {
+      document.getElementById(id).textContent = displayValue;
+    }
+
+    function feedItem(key, symbolClass, symbolText, titleText, detailText) {
+      let item = feedNodes.get(key);
+      if (!item) {
+        item = document.createElement("li");
+        const symbol = document.createElement("span");
+        symbol.className = "feed-symbol";
+        const copy = document.createElement("span");
+        copy.className = "feed-copy";
+        const title = document.createElement("span");
+        title.className = "feed-title";
+        const detail = document.createElement("span");
+        detail.className = "feed-detail";
+        copy.append(title, detail);
+        item.append(symbol, copy);
+        feedNodes.set(key, item);
+      }
+      const symbol = item.firstElementChild;
+      const copy = symbol.nextElementSibling;
+      symbol.className = symbolClass;
+      symbol.textContent = symbolText;
+      copy.firstElementChild.textContent = titleText;
+      copy.lastElementChild.textContent = detailText;
+      return item;
+    }
+
+    function emptyFeed(message, description) {
+      const item = document.createElement("li");
+      item.className = "empty-state";
+      const icon = document.createElement("span");
+      icon.className = "empty-icon";
+      icon.textContent = "—";
+      const title = document.createElement("strong");
+      title.textContent = message;
+      const detail = document.createElement("span");
+      detail.textContent = description;
+      item.append(icon, title, detail);
+      return item;
+    }
+
+    function showWarningBanner(title, isSecurity = false) {
+      const banner = document.getElementById("warning-banner");
+      banner.classList.toggle("security", isSecurity);
+      document.getElementById("warning-title").textContent = title;
+      banner.classList.add("visible");
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => banner.classList.remove("visible"), 6000);
+    }
+
+    function scenarioForVehicleId(vehicleId) {
+      const id = String(vehicleId || "");
+      for (const [scenarioName, label] of Object.entries(scenarioVoiceNames)) {
+        const prefix = `${scenarioName.toUpperCase()}_`;
+        if (!id.startsWith(prefix)) continue;
+        const runId = id.slice(prefix.length).split("_")[0];
+        if (runId) return { key: `${prefix}${runId}`, label };
+      }
+      return null;
+    }
+
+    function findFemaleSpeechVoice() {
+      const voices = window.speechSynthesis.getVoices();
+      const femaleName = /\b(?:female|ava|aria|jenny|zira|samantha|victoria|karen|moira|tessa|serena|heera|salli|joanna|kendra|kimberly|amy|emma|ivy|olivia|natasha|hazel|sara|susan|sophie|fiona|libby|eva|michelle|monica|paige|laura|allison|catherine|ellen|nora|luna)\b|-(?:wavenet|neural2|standard)-f\b/i;
+      const isFemale = voice =>
+        String(voice.gender || "").toLowerCase() === "female"
+        || femaleName.test(voice.name);
+      const language = String(navigator.language || "").toLowerCase();
+      const languageCode = language.split("-")[0];
+      return voices.find(voice =>
+        isFemale(voice) && String(voice.lang).toLowerCase() === language
+      ) || voices.find(voice =>
+        isFemale(voice) && String(voice.lang).toLowerCase().startsWith(`${languageCode}-`)
+      ) || voices.find(isFemale) || null;
+    }
+
+    function cancelScenarioAnnouncement() {
+      scenarioAnnouncementId++;
+      if (pendingVoiceListener && "speechSynthesis" in window) {
+        window.speechSynthesis.removeEventListener("voiceschanged", pendingVoiceListener);
+        pendingVoiceListener = null;
+      }
+      if (pendingVoiceTimer !== null) {
+        clearTimeout(pendingVoiceTimer);
+        pendingVoiceTimer = null;
+      }
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    }
+
+    function announceScenario(label) {
+      if (!voiceEnabled) return;
+      if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+        console.warn("Scenario announcement unavailable: browser speech synthesis is unsupported.");
+        return;
+      }
+      cancelScenarioAnnouncement();
+      const requestId = scenarioAnnouncementId;
+      const synthesis = window.speechSynthesis;
+      const speak = () => {
+        if (!voiceEnabled || requestId !== scenarioAnnouncementId) return false;
+        const voice = findFemaleSpeechVoice();
+        if (!voice) return false;
+        try {
+          const utterance = new SpeechSynthesisUtterance(label);
+          utterance.voice = voice;
+          utterance.lang = voice.lang;
+          utterance.rate = 1;
+          utterance.volume = 1;
+          utterance.onerror = event => console.error("Scenario announcement failed", event.error);
+          synthesis.speak(utterance);
+        } catch (error) {
+          console.error("Scenario announcement failed", error);
+        }
+        return true;
+      };
+      const clearPendingVoice = () => {
+        if (pendingVoiceListener) {
+          synthesis.removeEventListener("voiceschanged", pendingVoiceListener);
+          pendingVoiceListener = null;
+        }
+        if (pendingVoiceTimer !== null) {
+          clearTimeout(pendingVoiceTimer);
+          pendingVoiceTimer = null;
+        }
+      };
+      if (speak()) return;
+      pendingVoiceListener = () => {
+        if (speak()) clearPendingVoice();
+      };
+      synthesis.addEventListener("voiceschanged", pendingVoiceListener);
+      pendingVoiceTimer = setTimeout(() => {
+        const spoken = speak();
+        clearPendingVoice();
+        if (!spoken && voiceEnabled && requestId === scenarioAnnouncementId) {
+          console.warn("Scenario announcement unavailable: no female system voice was found.");
+        }
+      }, 1200);
+      try {
+        synthesis.getVoices();
+      } catch (error) {
+        clearPendingVoice();
+        console.error("Unable to load female system voices", error);
+      }
+    }
+
+    function announceScenarioRuns(data) {
+      const runs = new Map();
+      for (const vehicle of data.vehicles || []) {
+        const scenario = scenarioForVehicleId(vehicle.vehicle_id);
+        if (scenario) runs.set(scenario.key, scenario.label);
+      }
+      if (!hasInitialSnapshot) {
+        runs.forEach((label, key) => seenScenarioRuns.add(key));
+        return;
+      }
+      for (const [key, label] of runs) {
+        if (seenScenarioRuns.has(key)) continue;
+        seenScenarioRuns.add(key);
+        if (seenScenarioRuns.size > 100) {
+          seenScenarioRuns.delete(seenScenarioRuns.values().next().value);
+        }
+        announceScenario(label);
+      }
+    }
+
+    function showEventBanners(data) {
+      const alertEvents = data.new_alerts || [];
+      const securityEvents = data.security_events || [];
+      const hazardBanners = {
+        BLIND_CURVE_WARNING: "Blind curve warning",
+        INTERSECTION_WARNING: "Intersection warning",
+        INTERSECTION_CONFLICT: "Intersection conflict",
+        TURN_ACROSS_PATH: "Turn across path",
+        DO_NOT_PASS: "Do not pass",
+        BLIND_SPOT_LANE_CHANGE: "Blind spot",
+        WRONG_WAY_DRIVER: "Wrong-way driver",
+        STATIONARY_HAZARD: "Stationary hazard"
+      };
+      if (!hasInitialSnapshot) {
+        alertEvents.forEach(alert => seenAlertEvents.add(alert.alert_id));
+        securityEvents.forEach(event => {
+          const key = securityEventKey(event);
+          seenSecurityEvents.add(key);
+          if (!event.accepted) spoofGhostSeenAt.set(key, Number.NEGATIVE_INFINITY);
+        });
+        hasInitialSnapshot = true;
+        return;
+      }
+      alertEvents.forEach(alert => {
+        const key = alert.alert_id || `${alert.timestamp}:${alert.vehicle_id}:${alert.other_vehicle_id}:${alert.alert_type}`;
+        if (seenAlertEvents.has(key)) return;
+        seenAlertEvents.add(key);
+        const collision = alert.alert_type === "COLLISION_WARNING";
+        const critical = alert.severity === "critical" || collision;
+        const bannerCallout = collision
+          ? "Collision alert"
+          : hazardBanners[alert.alert_type] || (critical ? "Safety alert" : null);
+        if (bannerCallout) {
+          showWarningBanner(bannerCallout);
+        }
+      });
+      securityEvents.forEach(event => {
+        const key = securityEventKey(event);
+        if (seenSecurityEvents.has(key)) return;
+        seenSecurityEvents.add(key);
+        if (!event.accepted) {
+          showWarningBanner("Spoof detected", true);
+        }
+      });
+    }
+
+    function configValueText(name, value, suffix) {
+      const displayed = name === "packet_drop_rate"
+        ? (Number(value) * 100).toFixed(1)
+        : name === "comm_range_m" || name === "channel_capacity_hz"
+          ? Number(value).toFixed(0)
+          : Number(value).toFixed(1);
+      return `${displayed}${suffix}`;
+    }
+
+    function setConfigFields(config) {
+      Object.entries(configControls).forEach(([name, [inputId, outputId, suffix]]) => {
+        const value = Number(config[name]);
+        const input = document.getElementById(inputId);
+        input.value = String(value);
+        document.getElementById(outputId).textContent = configValueText(name, value, suffix);
+      });
+    }
+
+    function configFormValues() {
+      return Object.entries(configControls).reduce((values, [name, [inputId]]) => {
+        values[name] = Number(document.getElementById(inputId).value);
+        return values;
+      }, {});
+    }
+
+    async function requestConfig(method = "GET", config = undefined) {
+      const response = await fetch("/api/config", {
+        method,
+        headers: config ? { "Content-Type": "application/json" } : undefined,
+        body: config ? JSON.stringify(config) : undefined
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        const detail = Array.isArray(result.detail)
+          ? result.detail.map(item => item.msg).join("; ")
+          : result.detail;
+        throw new Error(detail || `Request failed (${response.status})`);
+      }
+      return result;
+    }
+
+    async function loadConfig() {
+      const config = await requestConfig();
+      setConfigFields(config);
+    }
+
+    function update(data) {
+      latest = { ...latest, ...data };
+      announceScenarioRuns(data);
+      showEventBanners(data);
+      const vehicles = data.vehicles || [];
+      const alerts = data.alerts || [];
+      const securityEvents = data.security_events || [];
+      const loss = (Number(data.radio?.packet_drop_rate) || 0) * 100;
+      bumpCounter("vehicle-count", vehicles.length, String(vehicles.length));
+      const alertCount = Number(data.metrics?.active_alerts ?? alerts.length);
+      bumpCounter("alert-count", alertCount, String(alertCount));
+      bumpCounter("drop-rate", loss.toFixed(1), `${loss.toFixed(1)}%`);
+      const blocked = Number(data.metrics?.spoofed_packets_blocked) || 0;
+      bumpCounter("spoofs", blocked, String(blocked));
+      const feed = document.getElementById("alerts");
+      const items = [];
+      const activeKeys = new Set();
+      const feedEvents = [];
+      const seenAlertEpisodes = new Set();
+      alerts.forEach((alert, index) => {
+        const [firstVehicle, secondVehicle] = [
+          alert.vehicle_id,
+          alert.other_vehicle_id
+        ].sort();
+        const episodeKey = `${alert.alert_type}:${firstVehicle}:${secondVehicle}`;
+        if (seenAlertEpisodes.has(episodeKey)) return;
+        seenAlertEpisodes.add(episodeKey);
+        feedEvents.push({
+          kind: "alert",
+          timestamp: Number(alert.timestamp) || 0,
+          index,
+          episodeKey,
+          value: alert
+        });
+      });
+      securityEvents.forEach((event, index) => {
+        feedEvents.push({
+          kind: "security",
+          timestamp: Number(event.timestamp) || 0,
+          index,
+          value: event
+        });
+      });
+      feedEvents.sort((left, right) => {
+        const byTime = right.timestamp - left.timestamp;
+        if (byTime) return byTime;
+        if (left.kind !== right.kind) return left.kind === "security" ? -1 : 1;
+        return left.index - right.index;
+      });
+      feedEvents.slice(0, 2).forEach(entry => {
+        if (entry.kind === "alert") {
+          const alert = entry.value;
+          const isCritical = alert.severity === "critical";
+          const key = `alert:${entry.episodeKey}`;
+          activeKeys.add(key);
+          items.push(feedItem(
+            key,
+            `feed-symbol${isCritical ? " critical" : ""}`,
+            isCritical ? "!" : "↗",
+            readableLabel(alert.alert_type || "Safety alert"),
+            `${vehicleMapName({ vehicle_id: alert.vehicle_id })} → ${vehicleMapName({ vehicle_id: alert.other_vehicle_id })} · TTC ${Number(alert.ttc_seconds).toFixed(1)} s`
+          ));
+          return;
+        }
+        const event = entry.value;
+        const key = `security:${event.event_id || `${event.timestamp}:${event.vehicle_id}:${event.receiver_id}`}`;
+        activeKeys.add(key);
+        items.push(feedItem(
+          key,
+          `feed-symbol${event.accepted ? " critical" : " security"}`,
+          event.accepted ? "!" : "✓",
+          `Spoof packet ${event.accepted ? "accepted" : "blocked"}`,
+          `${vehicleMapName({ vehicle_id: event.vehicle_id })} → ${vehicleMapName({ vehicle_id: event.receiver_id })} · ${readableLabel(event.reason)}`
+        ));
+      });
+      for (const [key, item] of feedNodes) {
+        if (!activeKeys.has(key)) {
+          item.remove();
+          feedNodes.delete(key);
+        }
+      }
+      if (!items.length) {
+        feedNodes.clear();
+        feed.replaceChildren(emptyFeed(
+          vehicles.length ? "All clear" : "Waiting for simulation data",
+          vehicles.length ? "No current alerts or security events." : "Vehicle and safety updates will appear here."
+        ));
+      } else {
+        feed.querySelector(".empty-state")?.remove();
+        items.forEach((item, index) => {
+          const current = feed.children[index] || null;
+          if (current !== item) feed.insertBefore(item, current);
+        });
+      }
+      draw();
+    }
+
+    function setConnection(state) {
+      connection.classList.toggle("connected", state === "connected");
+      connection.classList.toggle("disconnected", state === "disconnected");
+      connectionLabel.textContent = state === "connected" ? "Live" : state === "disconnected" ? "Reconnecting" : "Connecting";
+    }
+
+    function connect() {
+      const protocol = location.protocol === "https:" ? "wss" : "ws";
+      const socket = new WebSocket(`${protocol}://${location.host}/ws`);
+      socket.onopen = () => setConnection("connected");
+      socket.onmessage = event => {
+        try { update(JSON.parse(event.data)); }
+        catch (error) { console.error("Invalid dashboard update", error); }
+      };
+      socket.onclose = () => {
+        setConnection("disconnected");
+        setTimeout(connect, 1500);
+      };
+      socket.onerror = () => socket.close();
+    }
+
+    const actionMenu = document.getElementById("action-menu");
+    actionMenu.addEventListener("click", event => {
+      if (event.target.closest("[data-scenario], #spoof, #tune-toggle, #export-report, #print-report")) {
+        actionMenu.open = false;
+      }
+    });
+    const moreScenariosToggle = document.getElementById("more-scenarios-toggle");
+    const moreScenariosOptions = document.getElementById("more-scenarios-options");
+    moreScenariosToggle.addEventListener("click", () => {
+      const opening = moreScenariosToggle.getAttribute("aria-expanded") !== "true";
+      moreScenariosToggle.setAttribute("aria-expanded", String(opening));
+      moreScenariosOptions.hidden = !opening;
+    });
+    actionMenu.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        actionMenu.open = false;
+        actionMenu.querySelector("summary").focus();
+      }
+    });
+    document.addEventListener("click", event => {
+      if (!actionMenu.contains(event.target)) actionMenu.open = false;
+    });
+
+    document.getElementById("spoof").addEventListener("click", async () => {
+      feedback.textContent = "Sending test packet…";
+      try {
+        const response = await fetch("/api/inject-spoof", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({})
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.detail || `Request failed (${response.status})`);
+        feedback.textContent = `Test spoof ${result.accepted ? "accepted" : "blocked"} · ${result.reason}`;
+      } catch (error) {
+        feedback.textContent = `Spoof test failed · ${error.message}`;
+      }
+    });
+
+    document.querySelectorAll("[data-scenario]").forEach(button => {
+      button.addEventListener("click", async () => {
+        feedback.textContent = "Starting scenario…";
+        try {
+          const response = await fetch(`/api/scenario/${button.dataset.scenario}`, { method: "POST" });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.detail || `Request failed (${response.status})`);
+          feedback.textContent = `Running ${result.scenario.replaceAll("_", " ")}…`;
+        } catch (error) {
+          feedback.textContent = `Scenario failed · ${error.message}`;
+        }
+      });
+    });
+
+    document.getElementById("voice-toggle").addEventListener("click", event => {
+      voiceEnabled = !voiceEnabled;
+      const button = event.currentTarget;
+      button.setAttribute("aria-pressed", String(voiceEnabled));
+      const stateLabel = voiceEnabled
+        ? "Female voice announcements on"
+        : "Female voice announcements off";
+      button.title = stateLabel;
+      button.setAttribute(
+        "aria-label",
+        voiceEnabled
+          ? "Disable female voice announcements"
+          : "Enable female voice announcements"
+      );
+      document.getElementById("voice-label").textContent = stateLabel;
+      if (!voiceEnabled) cancelScenarioAnnouncement();
+    });
+
+    const configDrawer = document.getElementById("config-drawer");
+    const tuneToggle = document.getElementById("tune-toggle");
+    tuneToggle.addEventListener("click", async () => {
+      const opening = configDrawer.hidden;
+      configDrawer.hidden = !opening;
+      tuneToggle.setAttribute("aria-expanded", String(opening));
+      if (opening) {
+        const configFeedback = document.getElementById("config-feedback");
+        configFeedback.textContent = "Loading current CAS settings…";
+        try {
+          await loadConfig();
+          configFeedback.textContent = "Adjust values and apply to update CAS.";
+        } catch (error) {
+          configFeedback.textContent = `Unable to load settings · ${error.message}`;
+        }
+      }
+    });
+
+    document.getElementById("close-config").addEventListener("click", () => {
+      configDrawer.hidden = true;
+      tuneToggle.setAttribute("aria-expanded", "false");
+    });
+
+    Object.entries(configControls).forEach(([name, [inputId, outputId, suffix]]) => {
+      document.getElementById(inputId).addEventListener("input", event => {
+        document.getElementById(outputId).textContent = configValueText(name, event.target.value, suffix);
+      });
+    });
+
+    document.getElementById("config-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const configFeedback = document.getElementById("config-feedback");
+      configFeedback.textContent = "Applying settings…";
+      try {
+        const config = await requestConfig("POST", configFormValues());
+        setConfigFields(config);
+        configFeedback.textContent = "CAS settings updated live.";
+      } catch (error) {
+        configFeedback.textContent = `Settings not applied · ${error.message}`;
+      }
+    });
+
+    document.getElementById("reset-config").addEventListener("click", async () => {
+      const configFeedback = document.getElementById("config-feedback");
+      configFeedback.textContent = "Restoring defaults…";
+      try {
+        const config = await requestConfig("POST", defaultConfig);
+        setConfigFields(config);
+        configFeedback.textContent = "CAS defaults restored.";
+      } catch (error) {
+        configFeedback.textContent = `Defaults not applied · ${error.message}`;
+      }
+    });
+
+    window.addEventListener("resize", draw);
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", draw);
+    loadConfig().catch(error => {
+      document.getElementById("config-feedback").textContent = `Unable to load settings · ${error.message}`;
+    });
+    connect();
+  </script>
+</body>
+</html>
