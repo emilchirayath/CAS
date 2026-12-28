@@ -273,8 +273,7 @@ select{display:block;width:100%;padding:9px;margin-top:6px;background:#0a0c10;co
 #speedbox{position:fixed;top:10vh;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none}
 #speed{font:650 clamp(70px,min(7.7vw,13vh),154px)/1 "Segoe UI",Arial,sans-serif;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
 #speedbox span{display:block;font-size:clamp(18px,2vw,32px);color:#a4a6ac;font-weight:300;margin-top:5px}
-#driver,#feedback{font-size:13px;color:var(--secondary);overflow-wrap:anywhere}
-#driver{margin-top:12px;max-width:30vw}
+#feedback{font-size:13px;color:var(--secondary);overflow-wrap:anywhere}
 .column>.card:last-child{right:var(--pad);top:var(--pad);width:clamp(250px,21vw,405px);height:min(48vh,570px)}
 .feed-heading{padding:17px 20px;border-bottom:1px solid var(--hairline)}
 .feed-heading h3{margin:0!important;font-size:16px;font-weight:530}
@@ -297,7 +296,7 @@ select{display:block;width:100%;padding:9px;margin-top:6px;background:#0a0c10;co
 @media(max-width:720px) and (orientation:portrait){
 :root{--pad:12px}
 .topbar{right:12px;gap:4px;padding:6px 9px}
-#speedbox{top:11%}#speed{font-size:64px}#driver{font-size:11px;margin-top:5px}
+#speedbox{top:11%}#speed{font-size:64px}
 #mini{width:31vw;height:20vh;left:0;top:10%}
 .column>.card:last-child{top:28%;right:12px;width:calc(100% - 24px);height:13%;border-radius:10px}
 .feed-heading{display:none}#alerts li{flex-wrap:nowrap}
@@ -307,7 +306,7 @@ select{display:block;width:100%;padding:9px;margin-top:6px;background:#0a0c10;co
 }
 @media(max-height:540px) and (orientation:landscape){
 :root{--pad:8px}.topbar{padding:4px 6px;gap:3px}.brand-caption{display:none}.header-right{gap:3px}
-#speedbox{top:4%}#speed{font-size:46px}#driver{margin-top:1px;font-size:10px}#speedbox span{font-size:14px}
+#speedbox{top:4%}#speed{font-size:46px}#speedbox span{font-size:14px}
 #mini{top:54px}.stats{padding:6px 2px}.stat{padding:0 5px}.stat-icon{display:none}
 #feedback{bottom:46px;font-size:11px}
 }
@@ -369,13 +368,9 @@ select{display:block;width:100%;padding:9px;margin-top:6px;background:#0a0c10;co
 #more-scenarios-toggle .chevron{right:16px}
 #demo[aria-pressed=true]{color:#91cdff}
 body.driving .picker,body.driving .picker+.menu-separator,body.driving #more-scenarios-toggle,body.driving #more-scenarios-options,body.driving #more-scenarios-options+.menu-separator{display:none}
-body.driving #driver{font-variant-numeric:tabular-nums;color:#b9dafe}
-#drive-help{display:none;padding:9px 12px;font-size:12px;color:var(--secondary);line-height:1.65}
-body.driving #drive-help{display:block}
 .trip-tools{padding:6px 10px 10px;font-size:13px;color:#bac7d7;line-height:1.5}
 .trip-tools h4{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#83caff;margin:12px 0 5px}
 .menu-panel details>summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;list-style:none}
-.menu-panel details[open]>summary span{transform:rotate(180deg)}
 .menu-panel [disabled]{opacity:.48}
 #save-last[hidden]{display:none}
 .trip-tools p{margin:5px 0;overflow-wrap:anywhere}
@@ -385,6 +380,30 @@ body.driving #drive-help{display:block}
 #trip-stats{font-weight:600;color:white}
 #sensor-badge{position:fixed;z-index:3;top:5px;left:50%;transform:translateX(-50%);color:#ffda87;background:#16191d;padding:6px 12px;border-radius:8px}
 @media(max-width:720px){.menu-panel{max-width:calc(100vw - 24px);max-height:70dvh}.trip-tools select,.trip-tools button{min-height:44px}#sensor-badge{top:auto;bottom:68px;max-width:90vw;font-size:11px}}
+/* Glass dashboard */
+:root{--bar-height:34px}
+.topbar{border:none;background:none;box-shadow:none;isolation:isolate}
+.topbar::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none}
+.topbar::before,.feed-heading,#alerts li,.stats,.menu-trigger,.menu-trigger:hover{
+ border:0;
+ background:radial-gradient(90% 67% at 50% 111%,#ffffff29,transparent 93%),
+ linear-gradient(180deg,#ffffff13,transparent 38%,#ffffff09);
+ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+ box-shadow:0 2px 4px -1px #0006,inset 0 2px 3px -2px #ffffff61,inset 0 -3px 4px -3px #ffffff52;
+}
+.menu-trigger{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box}
+.menu-trigger:hover{color:white}
+.menu-panel{bottom:62px}
+.stats{height:26px;padding-block:0;box-sizing:border-box}
+.feed-symbol{width:26px;height:26px;flex-basis:26px;border-radius:8px}
+.feed-copy{gap:0}
+.menu-panel details>summary{position:relative}
+.menu-panel details>summary::-webkit-details-marker{display:none}
+.menu-panel details>summary .chevron{right:19px}
+.menu-panel details[open]>summary .chevron{transform:translateY(-50%) rotate(180deg)}
+#voice-info{display:none!important}
+@media(max-width:860px){.stats{height:22px}}
+@media(max-width:720px) and (orientation:portrait){.stats{height:44px;width:calc(100% - 90px)}}
 </style>
 
 <meta name="theme-color" content="#000000" />
@@ -394,7 +413,7 @@ body.driving #drive-help{display:block}
 <body>
   <canvas id="town-gl" aria-hidden="true" hidden style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
   <canvas id="road" aria-label="Perspective view of simulated traffic"></canvas>
-  <div id="speedbox"><strong id="speed">—</strong><span>km/h</span><div id="driver"></div></div>
+  <div id="speedbox"><strong id="speed">—</strong><span>km/h</span></div>
   <div id="mini"><canvas id="radar" role="img" aria-label="Nearby vehicles"></canvas></div>
   <header class="topbar">
     <div class="brand">
@@ -430,10 +449,9 @@ body.driving #drive-help{display:block}
               <button class="menu-item" id="spoof" type="button">Inject Test Spoof</button>
             </div>
             <div class="menu-separator"></div>
-            <div id="drive-help">Paused · Free drive<br>W / ↑ Accelerate &nbsp; A D / ← → Steer<br>S / ↓ Brake, press again to reverse<br>Space · Hard brake &nbsp; R · Reset</div>
             <button class="menu-item" id="demo" type="button" aria-pressed="false">Demo</button>
             <button class="menu-item" id="demo-brake" type="button" aria-pressed="false">Demo auto-brake · Off</button>
-            <details id="trip"><summary class="menu-item">Trip &amp; nearby cars<span aria-hidden="true">⌄</span></summary>
+            <details id="trip"><summary class="menu-item">Trip &amp; nearby cars<svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
               <div class="trip-tools">
                 <h4>Selected driver</h4><p id="trip-stats">Waiting for movement</p>
                 <h4>Nearby cars</h4><div id="nearby"></div>
@@ -442,11 +460,11 @@ body.driving #drive-help{display:block}
                 <button type="button" id="save-last" hidden>Save last Demo trip</button>
               </div>
             </details>
-            <details id="diagnostics"><summary class="menu-item">V2V diagnostics<span aria-hidden="true">⌄</span></summary>
+            <details id="diagnostics"><summary class="menu-item">V2V diagnostics<svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
               <div class="trip-tools">
                 <label>Road grip<select id="grip"><option value="6.5">Dry</option><option value="4">Wet</option><option value="2.5">Low grip</option></select></label>
                 <label>Simulated link<select id="channel"><option value="normal">Standard</option><option value="urban">Obstructed streets</option><option value="weak">Weak reception</option></select></label>
-                <p id="profile-note">Changes affect the shared simulation. Demo runs locally.</p>
+                <p id="profile-note"></p>
                 <p id="link-detail"></p>
               </div>
               <div id="radio-health"></div><div id="security-log"></div>
@@ -975,19 +993,10 @@ function releaseKeys(){
   held.clear();
   if(town)town.car.reverse=false;
 }
-function resetCar(){
-  releaseKeys();
-  town.car=parkedCar();
-  for(let i=0;i<6&&town.lastCars.some(v=>overlaps(body(town.car.x,town.car.y,0),v));i++)town.car.x-=6;
-  town.trail=[];
-  choice=role='';motion=[];
-  localSimulation.pending=[];localSimulation.received.clear();localSimulation.lastBroadcast.clear();localSimulation.history=[];town.assist=false;
-  feedback.textContent='Car reset';
-}
 function control(code,pressed){
   if(!pressed){held.delete(code);return}
   if(!town||held.has(code))return;
-  if(code==='KeyR'){resetCar();return}
+  if(code==='KeyR'){stopTown();startTown();return}
   if(code==='KeyS'||code==='ArrowDown')town.car.reverse=town.car.v<=0;
   held.add(code);
 }
@@ -1076,7 +1085,7 @@ function driveStep(dt,traffic){
   const slow=amount=>Math.sign(p.v)*Math.max(0,speed-amount*dt)||0;
   if(p.rebound)p.v=slow(.9);
   else if(p.braking)p.v=slow((emergency?13:8.5)*(localConfig.decel_mps2??6.5)/6.5);
-  else if(forward)p.v=Math.min(29,p.v+dt*(4.9-.0055*speed*speed));
+  else if(forward)p.v=Math.min(37,p.v+dt*(6.5-.004*speed*speed));
   else if(back&&p.reverse)p.v=Math.max(-6,p.v-3.2*dt);
   else p.v=slow(.85+.004*speed*speed);
   p.steer+=(turn-p.steer)*(1-Math.exp(-dt*(turn?7:12)));
@@ -1087,7 +1096,7 @@ function driveStep(dt,traffic){
   const hit=curbContact(next);
   if(hit)next=slideAtCurb(p,next,hit,dt);
   if(traffic.some(q=>overlaps(next,q))){
-    if(speed>1.5)feedback.textContent='Contact · Press R to reset';
+    if(speed>1.5)feedback.textContent='Contact';
     p.v=p.yaw=0;p.braking=true;
   }else{
     p.x=next.x;p.y=next.y;p.heading_rad+=p.yaw*dt;
@@ -1175,7 +1184,7 @@ function startTown(){
     last:performance.now(),saved:{choice,role,latest,localSimulation,localClock,localConfig:{...localConfig}}};
   document.body.classList.add('driving');
   moreScenariosOptions.hidden=true;moreScenariosToggle.setAttribute('aria-expanded','false');
-  feedback.textContent='WASD or arrows to drive · Space to brake · R to reset';
+  feedback.textContent='';
   document.activeElement?.blur();
   choice=role='';motion=[];
   localClock=0;localSimulation=createSimulation();
@@ -1895,7 +1904,6 @@ function perspective(s){
   localView={...s,alerts,active_alerts:alerts,security_events:events,
     metrics:{...s.metrics,active_alerts:alerts.length,spoofed_packets_blocked:blockedByDriver.get(id)||0}};
   byId('speed').textContent=ego?Math.round(ego.speed_mps*3.6):'—';
-  byId('driver').textContent=town?((town.car.v<-.01?'R':town.car.v>.01?'D':'N')+' · '+(town.assist?'Auto-braking':town.car.braking?'Braking':'Free drive')):ego?(scenarioForVehicleId(id)?.label?vehicleMapName(ego)+' · '+scenarioForVehicleId(id).label:id):choice?'Waiting for '+choice:'Select a scenario from ☰';
   for(const key of spoofGhostSeenAt.keys())if(!events.some(e=>securityEventKey(e)===key))spoofGhostSeenAt.delete(key);
   const now=performance.now(), old=new Map(motion.map(m=>[m.to.vehicle_id,at(m,now)]));
   duration=Math.min(140,Math.max(16,now-start)); start=now;
