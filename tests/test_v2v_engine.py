@@ -309,6 +309,16 @@ class ThreatTests(unittest.TestCase):
             [],
         )
 
+    def test_wrong_way_requires_a_live_head_on_approach(self) -> None:
+        for x, y, heading in [(-30, 0, 0), (60, 3.7, 0.06), (0, 0, 0)]:
+            with self.subTest(x=x, y=y):
+                host = VehicleState("HOST", 0, 0, 10, heading)
+                other = VehicleState("OTHER", x, y, 10, 3.141592653589793)
+                alerts = ThreatEngine().evaluate(
+                    [host], {"HOST": [self._as_bsm(other)]}, now=1.0
+                )
+                self.assertFalse(any(a.alert_type == "WRONG_WAY_DRIVER" for a in alerts))
+
     def test_wrong_way_is_critical_but_adjacent_opposing_lane_is_ignored(self) -> None:
         host = VehicleState("HOST", 0, 0, 20, 0, lane_id=1)
         wrong_way = VehicleState(

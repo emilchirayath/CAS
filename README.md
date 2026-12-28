@@ -14,7 +14,7 @@ BSM Broadcast & Radio Simulation
 Per-Vehicle HMAC & Kinematic Security
         |
         v
-Adjacent-Lane Geometry & TTC Threat Engine
+Shared V2V trajectory and risk engine
         |
         v
 Unique Alert Episodes
@@ -22,18 +22,18 @@ Unique Alert Episodes
         +------> Optional Observer ------> Rotating JSONL / CSV Logs
         |
         v
-FastAPI / WebSocket API ------> iOS-Inspired Dashboard
+FastAPI / WebSocket API ------> Driver dashboard
 ```
 
 The engine produces immutable snapshots. Presentation and HTTP serialization live at the API boundary, while disk logging is handled asynchronously through an optional observer.
 
 ## Requirements and setup
 
-Python 3.10 or later is recommended. From PowerShell in the project directory:
+Use Python 3.10+ and install Node.js 20+ on PATH for the shared prediction engine. No npm packages are required. From PowerShell in the project directory:
 
 ```powershell
 py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt httpx
 ```
 
 Start the live scenario/dashboard server:
@@ -42,7 +42,7 @@ Start the live scenario/dashboard server:
 .\.venv\Scripts\python.exe -m app.main --host 127.0.0.1 --port 8000
 ```
 
-Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/). The dashboard is self-contained and has no CDN dependencies. `/CAS.png` serves the Cassie logo.
+Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/). The dashboard is self-contained and has no CDN dependencies. `/CAS.png` serves the Cassie logo. It prefers the live Python API and WebSocket; if those are unavailable (for example, on static hosting), it automatically runs the scenarios in a built-in browser simulation and keeps the map, warnings, metrics, spoof test, settings, and reports usable. Browser mode is a demonstration and does not replace the backend's authenticated message validation or live simulator data.
 
 To run the standalone moving two-vehicle demo instead:
 
@@ -52,9 +52,21 @@ To run the standalone moving two-vehicle demo instead:
 
 The mock mode streams braking and radio updates continuously. Scenario endpoints intentionally return HTTP 409 while mock mode is active; use the normal server command to launch the built-in scenarios.
 
+## Driver display
+
+Use the bottom-left menu to select a scenario or change **My vehicle**. The road and inset follow your selected car. Each feed holds up to four events. Driver alerts and rejected packets are local to the selected view. Packet loss and reports cover the session. Roads are schematic.
+
+For shared scenarios open `/dashboard` and `/dashboard?role=LEAD` in separate tabs of the same server. For external feeds use `/dashboard?vehicle_id=CAR_01`. These are display filters, not access controls. Opening index.html directly starts a standalone simulation.
+
+## Optional Gemini Live
+
+The assistant is disabled by default. Set GEMINI_API_KEY in the server environment before starting, or use the voice launcher. The server speaks Gemini Live directly over WebSockets. CASSIE_MODEL can override gemini-live-1. Keep credentials out of the HTML and repository. See [voice setup](app/VOICE.md) for automatic warnings, quotas and private hosting.
+
+Choose **Start Gemini Live** from the menu and grant microphone access once per session. Audio and simulation readings go to Google and may incur API charges. Talk hands-free. The four dots show listening and playback. Choose **End AI session** to disconnect. Visual alerts operate separately.
+
 ## Run scenarios and try the dashboard
 
-On the dashboard, choose one of the three quick scenarios or open **More Scenarios** for **Intersection (IMA)**, **Turn Across Path (LTA)**, **Do-Not-Pass (DNPW)**, **Blind-Spot Merge (BSW)**, **Wrong-Way Driver**, and **Stationary Hazard**. All scenarios stream vehicle states and alerts over `/ws`. Traffic Sudden Brake demonstrates EEBL followed by a critical collision alert without flagging the adjacent-lane vehicle. The spoof scenario and **Inject Test Spoof** button exercise packet rejection and update the security feed and blocked-spoof counter.
+On the dashboard, choose a scenario from the **Scenarios** menu. All scenarios stream vehicle states and alerts over `/ws` when the backend is available; browser mode runs the matching client-side scenarios. Traffic Sudden Brake demonstrates EEBL followed by a critical collision alert without flagging the adjacent-lane vehicle. The spoof scenario and **Inject Test Spoof** button exercise packet rejection and update the security feed and blocked-spoof counter.
 
 The scenarios can also be started through:
 
@@ -72,7 +84,9 @@ Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/scenario/stationary_haz
 
 Only one scenario can run at a time. Scenario vehicle IDs are unique per run to avoid old authenticated messages contaminating a later run.
 
-Voice alerts start off to respect browser autoplay rules. Use the speaker icon to enable Microsoft Heera female English voice alerts with the built-in Web Speech and Web Audio APIs. **Tune CAS** opens live validated threshold/radio settings; **Export Report** downloads JSON, and **Print Summary** opens a printable HTML session report.
+**Demo** starts a manual drive from rest. W or Up accelerates, A/D or Left/Right steer, and S or Down brakes. Release and press the brake again at rest to reverse. Space brakes hard and R resets the vehicle. The menu pauses driving. Eight other drivers follow the town roads. Glancing contact slides along the curb. A direct hit gives a short rebound. Warnings reflect traffic and driver input. The nine scripted scenarios and spoof injection are separate from Demo. Stop Demo to return to the prior dashboard.
+
+**Export Report** downloads JSON, and **Print Summary** opens a printable HTML session report.
 
 ## Connect CARLA/SUMO or another simulator
 
@@ -109,12 +123,12 @@ Example request:
 - `app/models.py` — Immutable vehicle, BSM, alert, security event, engine event, and engine snapshot data models.
 - `app/v2v_radio_sim.py` — Range-aware packet delivery, packet loss and latency, adaptive cruising/braking broadcast rates, channel-capacity throttling, and airtime-based utilization.
 - `app/bsm_security.py` — Canonical-message HMAC-SHA256 signing, per-vehicle key registration/derivation, timestamp and replay checks, and kinematic jump validation. The deterministic development key fallback is for demos/tests only; production deployments need securely provisioned per-vehicle keys.
-- `app/threat_engine.py` — TTC and corridor-alignment geometry, critical collision precedence, EEBL, intersection and blind-curve warnings, intersection movement assist, turn-across-path, do-not-pass, blind-spot/lane-change, wrong-way, and stationary-hazard detection. It approximates vehicle geometry and does not replace a full road/lane model.
+- `app/threat_engine.py` sends verified reports to a local Node worker. The server and browser use `web_dashboard/safety.js` for prediction, hazard selection and warning state.
 - `app/engine.py` — Simulator-independent tick orchestration: BSM broadcast/receive, security verification, threat evaluation, unique alert episode tracking, and immutable snapshots. It does not write logs or format HMI content.
 - `app/metrics.py` — Observer-side JSONL and CSV logging with configurable size limits and bounded backups.
 - `app/bridge_adapter.py` — Converts canonical external snapshot mappings or `VehicleState` values into engine ticks without simulator imports.
 - `app/main.py` — FastAPI boundary, WebSocket dashboard updates, scenario endpoints, API serialization, live configuration, report generation, and asynchronous observer logging.
-- `web_dashboard/index.html` — Offline-capable responsive dashboard with live map, alerts/security feed, compact female-voice toggle, grouped action menu, settings drawer, and report links.
+- `web_dashboard/index.html` — Offline-capable responsive dashboard with live map, alerts/security feed, four-dot assistant indicator, grouped action menu, settings drawer, and report links.
 - `scenarios/` — Simulator-free braking, dense-traffic, intersection, turn-across-path, do-not-pass, blind-spot, wrong-way, stationary-hazard, and spoof demonstrations.
 
 ## API reference
@@ -159,3 +173,16 @@ If `pytest` is installed in the environment, the same tests can also be run with
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
 ```
+
+## Predictive safety simulation
+
+The dashboard needs safety.js next to index.html. The standalone demo includes a copy.
+The simulator only tracks connected peers with a recent V2V report. No V2V data is an unknown state. The browser simulates packet delivery, while the Python server also verifies BSM signatures. All senders and receivers must use the same updated signed message schema.
+
+Optional vehicle fields include length_m and width_m (default 4 and 1.8), acceleration_mps2, road_id, lane_heading_rad (permitted direction) and integer level. Heading is travel direction in radians. Set reversing to indicate backward travel. The town flag selects the demo's 80 m street grid with left-hand traffic. External scenarios should omit it. No road map is inferred from GPS. Road ID filtering assumes different parallel roads are separated unless a common intersection is supplied.
+
+The policy predicts oriented footprint overlap with short, bounded yaw and acceleration extrapolation. Confidence describes packet age only. Braking margin and required deceleration are estimates, not calibrated collision probabilities. Older consumers should consult risk.hit for predicted contact. Legacy ttc_seconds may describe headway, crossing time or a manoeuvre window instead.
+
+Demo auto-brake is off by default and acts only on the player's simulated forward movement. No control output goes to a physical vehicle. Critical audio cues require browser audio permission and a user gesture. Gemini is optional and separate from decision making.
+
+Use ?seed=5 to repeat radio draws for the same browser tick inputs. Export Report includes up to 200 recent warning transitions, including vehicle positions and input history. Keep reports private. Run `node app/replay.js report.json` in this directory to re-evaluate each transition. This checks reproducibility, not real-world accuracy. Use controlled simulation only.

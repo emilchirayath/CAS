@@ -45,6 +45,9 @@ class V2VRadioSim:
         self.max_latency_seconds = max_latency_seconds
         self.congestion_limit_hz = congestion_limit_hz
         self.packet_airtime_seconds = packet_airtime_seconds
+        self.gps_error_m = 0.0
+        self.obstruction_loss = 0.0
+        self.obstructed = 0
         self._rng = random.Random(seed)
         self._last_broadcast: dict[str, float] = {}
         self._requested_broadcast_rates: dict[str, float] = {}
@@ -131,7 +134,10 @@ class V2VRadioSim:
                 self.packets_out_of_range += 1
                 continue
             range_loss = 0.25 * (distance / self.comm_range_m) ** 2
-            drop_probability = min(0.95, self.base_packet_loss + range_loss + congestion * 0.2)
+            blocked = sender.occluded or receiver.occluded
+            self.obstructed += int(blocked)
+            penalty = self.obstruction_loss if blocked else 0
+            drop_probability = min(0.99, self.base_packet_loss + range_loss + congestion * 0.2 + penalty)
             dropped = self._rng.random() < drop_probability
             self.packets_sent += 1
             if dropped:
@@ -141,7 +147,7 @@ class V2VRadioSim:
                     sender_id=sender.vehicle_id,
                     receiver_id=receiver.vehicle_id,
                     message=message,
-                    delivery_time=now + self._rng.uniform(0.0, self.max_latency_seconds),
+                    delivery_time=now + self._rng.uniform(0.0, self.max_latency_seconds)*(1+penalty),
                     dropped=dropped,
                     distance_m=distance,
                 )
@@ -151,6 +157,7 @@ class V2VRadioSim:
     def stats(self) -> dict[str, float | int]:
         aggregate_rate = sum(self.effective_broadcast_rates.values())
         return {
+            "obstructed": self.obstructed,
             "packets_sent": self.packets_sent,
             "packets_dropped": self.packets_dropped,
             "packets_out_of_range": self.packets_out_of_range,

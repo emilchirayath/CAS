@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import math
+import random
+import secrets
 from collections.abc import Callable, Mapping
 
 from .bsm_security import BSMSecurity
@@ -19,12 +21,13 @@ from .v2v_radio_sim import RadioDelivery, V2VRadioSim
 class V2VEngine:
     def __init__(
         self,
-        key: bytes = b"development-only-change-me",
+        key: bytes | None = None,
         comm_range_m: float = 300.0,
         seed: int | None = 42,
         observer: Callable[[EngineEvent], None] | None = None,
     ) -> None:
-        self.security = BSMSecurity(key)
+        self.security = BSMSecurity(secrets.token_bytes(32) if key is None else key)
+        self._gps = random.Random(seed)
         self.radio = V2VRadioSim(comm_range_m=comm_range_m, seed=seed)
         self.threats = ThreatEngine()
         self._sequences: dict[str, int] = {}
@@ -51,6 +54,10 @@ class V2VEngine:
 
     def config(self) -> dict[str, float]:
         return {
+            "gps_error_m": self.radio.gps_error_m,
+            "max_latency_seconds": self.radio.max_latency_seconds,
+            "obstruction_loss": self.radio.obstruction_loss,
+            "decel_mps2": self.threats.decel_mps2,
             "critical_ttc_seconds": self.threats.critical_ttc_seconds,
             "warning_ttc_seconds": self.threats.prediction_horizon_seconds,
             "packet_drop_rate": self.radio.base_packet_loss,
@@ -84,6 +91,14 @@ class V2VEngine:
         if candidate["channel_capacity_hz"] <= 0:
             raise ValueError("channel_capacity_hz must be positive")
 
+        for name, low, high in (("gps_error_m",0,2),("max_latency_seconds",0,1),
+                                ("obstruction_loss",0,1),("decel_mps2",2,9)):
+            if not low <= candidate[name] <= high:
+                raise ValueError(f"{name} must be between {low} and {high}")
+        self.radio.gps_error_m = candidate["gps_error_m"]
+        self.radio.max_latency_seconds = candidate["max_latency_seconds"]
+        self.radio.obstruction_loss = candidate["obstruction_loss"]
+        self.threats.decel_mps2 = candidate["decel_mps2"]
         self.threats.configure(
             prediction_horizon_seconds=float(candidate["warning_ttc_seconds"]),
             critical_ttc_seconds=float(candidate["critical_ttc_seconds"]),
@@ -112,22 +127,13 @@ class V2VEngine:
                 continue
             sequence = self._sequences.get(vehicle.vehicle_id, 0) + 1
             self._sequences[vehicle.vehicle_id] = sequence
+            fix = vehicle.to_dict()
+            if self.radio.gps_error_m:
+                for axis in ("x","y"):
+                    fix[axis] += self._gps.uniform(-self.radio.gps_error_m,self.radio.gps_error_m)
             bsm = self.security.sign(
                 BSM(
-                    vehicle_id=vehicle.vehicle_id,
-                    timestamp=now,
-                    sequence=sequence,
-                    x=vehicle.x,
-                    y=vehicle.y,
-                    speed_mps=vehicle.speed_mps,
-                    heading_rad=vehicle.heading_rad,
-                    braking=vehicle.braking,
-                    intersection_id=vehicle.intersection_id,
-                    occluded=vehicle.occluded,
-                    turn_signal=vehicle.turn_signal,
-                    yaw_rate=vehicle.yaw_rate,
-                    lane_id=vehicle.lane_id,
-                    is_disabled=vehicle.is_disabled,
+                    **fix, timestamp=now, sequence=sequence,
                 )
             )
             self._pending.extend(
@@ -138,7 +144,7 @@ class V2VEngine:
         self._pending = [
             delivery for delivery in self._pending if delivery.delivery_time > now
         ]
-        for delivery in due:
+        for delivery in sorted(due, key=lambda d: d.delivery_time):
             if delivery.dropped or delivery.receiver_id not in state_by_id:
                 continue
             result = self.security.verify(delivery.receiver_id, delivery.message, now)
@@ -151,7 +157,8 @@ class V2VEngine:
             self._received[receiver_id] = {
                 sender_id: message
                 for sender_id, message in messages.items()
-                if now - message.timestamp <= self.security.max_age_seconds
+                if sender_id in state_by_id and receiver_id in state_by_id
+                and now - message.timestamp <= self.security.max_age_seconds
             }
         received_snapshot = {
             receiver_id: list(messages.values())
@@ -219,6 +226,7 @@ class V2VEngine:
             timestamp=self._last_timestamp,
             total_ticks=self._total_ticks,
             vehicles=self._last_states,
+            reporting_peers=self.threats.reporting_peers,
             active_alerts=self._active_alerts,
             new_alerts=new_alerts,
             unique_alerts=self._unique_alerts,

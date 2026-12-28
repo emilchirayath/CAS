@@ -10,7 +10,7 @@ def do_not_pass(elapsed_seconds: float) -> list[VehicleState]:
             0.0,
             20.0,
             0.0,
-            turn_signal="left",
+            turn_signal="right",
             lane_id=1,
         ),
         VehicleState(
@@ -24,7 +24,7 @@ def do_not_pass(elapsed_seconds: float) -> list[VehicleState]:
         VehicleState(
             "ONCOMING",
             160.0 - elapsed * 25.0,
-            3.6,
+            -3.6,
             25.0,
             3.141592653589793,
             lane_id=-1,

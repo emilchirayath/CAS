@@ -38,6 +38,10 @@ class SpoofRequest(BaseModel):
 
 
 class BrainConfigUpdate(BaseModel):
+    decel_mps2: float | None = None
+    gps_error_m: float | None = None
+    max_latency_seconds: float | None = None
+    obstruction_loss: float | None = None
     critical_ttc_seconds: float | None = None
     warning_ttc_seconds: float | None = None
     packet_drop_rate: float | None = None
@@ -55,7 +59,7 @@ class Dashboard:
     def __init__(self, engine: V2VEngine, metrics: MetricsLogger) -> None:
         self.engine = engine
         self.metrics = metrics
-        self.clients: set[WebSocket] = set()
+        self.clients: dict[WebSocket, asyncio.Queue] = {}
         self.latest: dict[str, Any] = serialize_snapshot(engine.snapshot())
         self.lock = asyncio.Lock()
         self.observer_queue: asyncio.Queue[EngineEvent] = asyncio.Queue()
@@ -75,15 +79,13 @@ class Dashboard:
     async def publish(self, event: EngineSnapshot | dict[str, Any]) -> None:
         serialized = serialize_snapshot(event) if isinstance(event, EngineSnapshot) else event
         async with self.lock:
+            serialized["profile"] = self.engine.config()
             self.latest = serialized
-            disconnected: list[WebSocket] = []
-            for client in self.clients:
-                try:
-                    await client.send_json(serialized)
-                except (WebSocketDisconnect, RuntimeError):
-                    disconnected.append(client)
-            for client in disconnected:
-                self.clients.discard(client)
+            # Slow viewers lose old frames without delaying the simulation or other viewers.
+            for queue in self.clients.values():
+                if queue.full():
+                    queue.get_nowait()
+                queue.put_nowait(serialized)
 
 
 def serialize_snapshot(snapshot: EngineSnapshot) -> dict[str, Any]:
@@ -93,6 +95,7 @@ def serialize_snapshot(snapshot: EngineSnapshot) -> dict[str, Any]:
         "total_ticks": snapshot.total_ticks,
         "vehicles": [vehicle.to_dict() for vehicle in snapshot.vehicles],
         "alerts": active_alerts,
+        "reporting_peers": dict(snapshot.reporting_peers),
         "active_alerts": active_alerts,
         "new_alerts": [alert.to_dict() for alert in snapshot.new_alerts],
         "unique_alerts": snapshot.unique_alerts,
@@ -220,6 +223,24 @@ def create_app(engine: V2VEngine | None = None) -> FastAPI:
     application.state.mock_running = False
     application.state.metrics_logger = metrics
 
+    from .assistant import router
+    from .voice_access import DriverGate
+    application.add_middleware(DriverGate)
+    application.include_router(router)
+
+    @application.get("/safety.js")
+    async def safety_policy():
+        return FileResponse(Path(__file__).parent.parent / "web_dashboard" / "safety.js", media_type="application/javascript")
+
+    @application.get("/assistant.js")
+    async def assistant_script():
+        return FileResponse(Path(__file__).parent.parent / "web_dashboard" / "assistant.js", media_type="application/javascript")
+
+    @application.get("/manifest.json")
+    async def manifest():
+        return FileResponse(Path(__file__).parent.parent / "web_dashboard" / "manifest.json")
+
+    @application.get("/dashboard")
     @application.get("/")
     async def index() -> FileResponse:
         return FileResponse(Path(__file__).parent.parent / "web_dashboard" / "index.html")
@@ -248,7 +269,9 @@ def create_app(engine: V2VEngine | None = None) -> FastAPI:
             else request.dict(exclude_unset=True)
         )
         try:
-            return v2v.update_config(updates)
+            profile = v2v.update_config(updates)
+            await dashboard.publish(dict(dashboard.latest, new_alerts=[]))
+            return profile
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -259,6 +282,7 @@ def create_app(engine: V2VEngine | None = None) -> FastAPI:
         if report_format not in {"json", "html"}:
             raise HTTPException(status_code=422, detail="format must be json or html")
         report = build_report(v2v.snapshot())
+        report["incidents"] = v2v.threats.incidents
         if report_format == "html":
             return HTMLResponse(
                 format_report_html(report),
@@ -335,13 +359,24 @@ def create_app(engine: V2VEngine | None = None) -> FastAPI:
     @application.websocket("/ws")
     async def websocket(websocket: WebSocket) -> None:
         await websocket.accept()
-        dashboard.clients.add(websocket)
-        await websocket.send_json(dashboard.latest)
+        queue = asyncio.Queue(maxsize=4)
+        dashboard.clients[websocket] = queue
+        queue.put_nowait(dashboard.latest)
+
+        async def send_frames():
+            while True:
+                await websocket.send_json(await queue.get())
+
+        writer = asyncio.create_task(send_frames())
         try:
             while True:
                 await websocket.receive_text()
         except WebSocketDisconnect:
-            dashboard.clients.discard(websocket)
+            pass
+        finally:
+            dashboard.clients.pop(websocket, None)
+            writer.cancel()
+            await asyncio.gather(writer, return_exceptions=True)
 
     application.state.v2v_engine = v2v
     application.state.bridge_adapter = bridge_adapter

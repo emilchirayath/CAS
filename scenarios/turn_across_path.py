@@ -12,8 +12,8 @@ def turn_across_path(elapsed_seconds: float) -> list[VehicleState]:
             0.0,
             intersection_id="TURN_JUNCTION",
             occluded=True,
-            turn_signal="left",
-            yaw_rate=0.2,
+            turn_signal="right",
+            yaw_rate=-0.2,
             lane_id=1,
         ),
         VehicleState(
@@ -27,7 +27,7 @@ def turn_across_path(elapsed_seconds: float) -> list[VehicleState]:
         VehicleState(
             "ONCOMING",
             100.0 - elapsed * 15.0,
-            3.6,
+            -3.6,
             15.0,
             3.141592653589793,
             lane_id=-1,

@@ -5,7 +5,7 @@ CRUISING_SPEED_MPS = 26.0
 INITIAL_GAP_M = 55.0
 BRAKE_START_SECONDS = 0.5
 EMERGENCY_DECELERATION_MPS2 = 8.0
-ADJACENT_LANE_OFFSET_M = 3.6
+ADJACENT_LANE_OFFSET_M = -3.6
 
 
 def traffic_sudden_brake_traffic(elapsed_seconds: float) -> list[VehicleState]:
