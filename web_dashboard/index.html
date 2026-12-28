@@ -1939,6 +1939,198 @@ function gradient(g,y1,y2,colors){
   const l=g.createLinearGradient(0,y1,0,y2);colors.forEach((c,i)=>l.addColorStop(i/(colors.length-1),c));return l;
 }
 // Project a faceted vehicle with a tapered roof and glazed cabin into the road camera.
+function geometryTools(gl){
+  const {sin,cos,PI,abs,min,max,pow}=Math;
+  let vertices=[],indices=[];
+  function add(p,n,m){vertices.push(...p,...n,m);return vertices.length/7-1}
+  function quad(a,b,c,d){indices.push(a,b,c,a,c,d)}
+  function box(x,y,z,X,Y,Z,m){
+    const p=[x,y,z],r=[X/2,Y/2,Z/2];
+    for(let axis=0;axis<3;axis++)for(const side of [-1,1]){
+      const n=[0,0,0];n[axis]=side;
+      const k=vertices.length/7;
+      for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+        const a=p.slice(),b=(axis+1)%3,c=(axis+2)%3;
+        a[axis]+=side*r[axis];a[b]+=u*r[b];a[c]+=v*r[c];add(a,n,m);
+      }
+      quad(k,k+1,k+2,k+3);
+    }
+  }
+  function diff(a,b){return a.map((x,i)=>x-b[i])}
+  function cross([x,y,z],[a,b,c]){
+    const n=[y*c-z*b,z*a-x*c,x*b-y*a],l=Math.hypot(...n)||1;
+    return n.map(x=>x/l);
+  }
+  function skin(rows,cols,m,point,reverse=false){
+    const grid=Array.from({length:rows+1},(_,j)=>Array.from({length:cols},(_,i)=>point(j/rows,i*2*PI/cols)));
+    const base=vertices.length/7;
+    for(let j=0;j<=rows;j++)for(let i=0;i<cols;i++){
+      const next=(i+1)%cols,prev=(i+cols-1)%cols;
+      const a=diff(grid[j][next],grid[j][prev]);
+      const b=diff(grid[min(rows,j+1)][i],grid[max(0,j-1)][i]);
+      add(grid[j][i],reverse?cross(b,a):cross(a,b),m);
+      if(j<rows){
+        const k=base+j*cols;
+        quad(k+i,k+next,k+cols+next,k+cols+i);
+      }
+    }
+  }
+  function oval(x,y,z,a,b,c,m,cols=16){
+    skin(cols/2,cols,m,(u,t)=>{
+      const v=(u-.5)*3.1415;
+      return [x+a*cos(t)*cos(v),y+b*sin(t)*cos(v),z+c*sin(v)];
+    });
+  }
+  function loft(profile,cols,steps,m){
+    const signed=(x,e)=>Math.sign(x)*pow(abs(x),e);
+    skin((profile.length-1)*steps,cols,m,(t,a)=>{
+      const u=t*(profile.length-1),i=min(profile.length-2,Math.floor(u)),f=u-i;
+      const [z,back,front,width,e]=profile[i].map((b,k)=>{
+        const c=profile[i+1][k],a=profile[max(0,i-1)][k],d=profile[min(profile.length-1,i+2)][k];
+        return b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
+      });
+      return [(front+back)/2+(front-back)/2*signed(cos(a),e),width*signed(sin(a),e),z];
+    });
+  }
+  function upload(){
+    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+    const buffer=(target,arr)=>{
+      const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,arr,gl.STATIC_DRAW);
+    };
+    buffer(gl.ARRAY_BUFFER,new Float32Array(vertices));buffer(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices));
+    for(const [i,n,offset] of [[0,3,0],[1,3,12],[2,1,24]]){
+      gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,offset);
+    }
+    const length=indices.length;
+    vertices=[];indices=[];
+    return {vao,length};
+  }
+  return {add,quad,box,skin,oval,loft,upload};
+}
+let hostMesh;
+function createHostMesh(){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=768;
+  const gl=canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});
+  if(!gl)return null;
+  const {loft,skin,oval,upload}=geometryTools(gl);
+  const {sin,cos,PI,abs,pow}=Math;
+  const program=gl.createProgram();
+  function compile(type,src){
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,'#version 300 es\nprecision highp float;\n'+src);
+    gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program,shader);gl.deleteShader(shader);
+  }
+  compile(gl.VERTEX_SHADER,`
+    layout(location=0)in vec3 p;
+    layout(location=1)in vec3 normal;
+    layout(location=2)in float material;
+    uniform vec2 eye,scale;
+    out vec3 N,V,local;
+    flat out int m;
+    void main(){
+      vec2 q=p.xy*scale;
+      float z=12.+q.x;
+      vec2 offset=vec2(q.y,p.z)+eye*q.x/12.;
+      gl_Position=vec4(offset*4.,z-1.,z);
+      N=normal;V=vec3(-z,eye.x-q.y,eye.y-p.z);
+      local=p;m=int(material+.5);
+    }`);
+  compile(gl.FRAGMENT_SHADER,`
+    in vec3 N,V,local;
+    flat in int m;
+    uniform float brake;
+    out vec4 color;
+    void main(){
+      vec3 n=normalize(N),v=normalize(V),r=reflect(-v,n);
+      float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
+      float sky=smoothstep(-.3,.9,r.z);
+      float strip=exp(-pow(abs(r.z-.22)*12.,2.));
+      float key=.35+.65*max(0.,dot(n,normalize(vec3(-.55,.33,.84))));
+      vec3 c=vec3(.215,.274,.367)*key+vec3(.66,.79,1.)*(.24*sky+.25*strip+.39*rim);
+      c*=.58+.42*smoothstep(.12,.62,local.z);
+      if(m==1){
+        float h=local.z-1.;
+        if(abs(local.y)<.82-.34*h||abs(local.x)<.68){
+          c=vec3(.032,.058,.095)+vec3(.48,.64,.83)*(.18*sky+.32*rim+.09*strip+.12*h);
+          if(abs(local.y)>.64&&abs(local.x)<.055)c*=.36;
+        }
+      }
+      if(m==2)c=vec3(.016,.024,.04)+.038*sky;
+      if(m==3)c=vec3(.32,.40,.49)*(.43+sky+.45*rim);
+      if(m==4)c=vec3(.9,.095,.16)+brake*vec3(.1,.22,.14);
+      if(m==6)c=vec3(.5,.086,.127);
+      color=vec4(c,1.);
+    }`);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
+  loft([[.155,-2.09,2.09,.858,.31],[.208,-2.21,2.18,.938,.26],
+    [.32,-2.268,2.246,.978,.24],[.44,-2.294,2.29,1.005,.245],
+    [.53,-2.3,2.3,1.018,.25],[.63,-2.271,2.276,1.009,.254],
+    [.74,-2.252,2.245,1.001,.253],[.854,-2.248,2.229,.989,.265],
+    [.916,-2.223,2.17,.978,.272],[.986,-2.132,2.074,.941,.302],
+    [1.023,-2.024,2.023,.912,.313],[1.044,-1.825,1.65,.856,.33],
+    [1.054,-.4,.57,.26,.4]],160,5,0);
+  loft([[1.001,-2.027,2.023,.926,.3],[1.06,-1.947,1.942,.902,.315],
+    [1.24,-1.538,1.585,.855,.346],[1.424,-1.111,1.178,.792,.389],
+    [1.49,-.933,1.017,.756,.425],[1.51,-.867,.944,.665,.443]],160,5,1);
+  loft([[1.474,-.98,1.06,.767,.41],[1.495,-.947,1.032,.754,.416],
+    [1.53,-.893,.974,.714,.429],[1.552,-.835,.914,.673,.445],
+    [1.576,-.553,.631,.476,.505],[1.585,.036,.044,.006,.57]],160,5,0);
+  function band(start,end,z,h,x,m,bend=0){
+    skin(56,12,m,(u,t)=>{
+      const y=start+u*(end-start);
+      return [x+.068*pow(abs(y)/.865,7)+.014*cos(t),y,z+h*sin(t)+bend*u];
+    },true);
+  }
+  band(-.856,.856,.834,.072,-2.265,2);
+  band(-.765,.765,.824,.009,-2.282,4);
+  band(-.598,.598,.304,.047,-2.272,2);
+  band(-.67,.67,.228,.008,-2.24,3);
+  band(-.17,.17,.55,.062,-2.303,2);
+  band(-.123,.123,.548,.01,-2.319,3);
+  for(const side of [-1,1]){
+    band(side*.395,side*.769,.831,.021,-2.289,4);
+    band(side*.762,side*.836,.831,.02,-2.289,4,.058);
+    band(side*.637,side*.866,.377,.014,-2.291,6,.042);
+    oval(.54,side*1.014,1.117,.133,.134,.055,0);
+    oval(.53,side*.934,1.058,.084,.105,.065,2);
+    for(const x of [-1.51,1.51]){
+      skin(8,64,2,(u,t)=>{
+        const r=.35*Math.min(1,Math.sin(PI*u)*2.55);
+        return [x+r*cos(t),side*.887+(u-.5)*.28,.35+r*sin(t)];
+      },true);
+      oval(x,side*1.026,.35,.224,.009,.224,3,24);
+      oval(x,side*1.036,.35,.144,.009,.144,2,16);
+    }
+  }
+  const mesh=upload();
+  gl.bindVertexArray(mesh.vao);
+  const loc=name=>gl.getUniformLocation(program,name);
+  const eye=loc('eye'),scale=loc('scale'),brake=loc('brake');
+  let key;
+  return function(g,P,v){
+    if(gl.isContextLost())return false;
+    const [x,y]=P(0,0),unit=P(1,0)[0]-x,[cx,cy]=P(0,1e8);
+    const lateral=(cx-x)/unit,high=(y-cy)/unit;
+    const w=(v.width_m??1.94)/1.94,l=(v.length_m??4.44)/4.44;
+    if(l>1.3||w>1.3)return false;
+    const next=[lateral.toFixed(3),high.toFixed(3),v.braking,w,l].join('|');
+    if(key!==next){
+      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      gl.uniform2f(eye,lateral,high);gl.uniform2f(scale,l,w);
+      gl.uniform1f(brake,v.braking?1:0);
+      gl.drawElements(gl.TRIANGLES,mesh.length,gl.UNSIGNED_INT,0);
+      key=next;
+    }
+    g.drawImage(canvas,x-unit*3,y-unit*3,unit*6,unit*6);
+    return true;
+  };
+}
+
 function car(g,P,v,own,ghost){
   const {x,z,yaw}=v,c=Math.cos(yaw),s=Math.sin(yaw);
   const point=(a,b,h)=>{
@@ -1953,6 +2145,12 @@ function car(g,P,v,own,ghost){
   if(ghost){g.globalAlpha=.65;g.setLineDash([4,3])}
   g.shadowColor=v.braking?'#f00029':'#6bafff';g.shadowBlur=size*.23;
   paint(ring(.99,2.13,.025,.43),'#05090f');g.shadowBlur=0;
+  if(own&&!town&&!ghost){
+    try{
+      if(hostMesh===undefined)hostMesh=createHostMesh();
+      if(hostMesh&&hostMesh(g,P,v)){g.restore();return}
+    }catch(e){console.warn('Vehicle mesh fallback',e);hostMesh=null}
+  }
   const wheels=ring(.98,2.08,.09,.24);
   paint(wheels,'#030509');
   for(const a of [-1,1])for(const b of [-1,1]){
@@ -2455,70 +2653,7 @@ void main(){
   }
   const depthOnly=program(vert,`void main(){}`);
   const litMesh=program(vert,meshFrag),ground=program(full,groundFrag),post=program(full,postFrag);
-  let vertices=[],indices=[];
-  function add(p,n,m){vertices.push(...p,...n,m);return vertices.length/7-1}
-  function quad(a,b,c,d){indices.push(a,b,c,a,c,d)}
-  function box(x,y,z,X,Y,Z,m){
-    const p=[x,y,z],r=[X/2,Y/2,Z/2];
-    for(let axis=0;axis<3;axis++)for(const side of [-1,1]){
-      const n=[0,0,0];n[axis]=side;
-      const k=vertices.length/7;
-      for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
-        const a=p.slice(),b=(axis+1)%3,c=(axis+2)%3;
-        a[axis]+=side*r[axis];a[b]+=u*r[b];a[c]+=v*r[c];add(a,n,m);
-      }
-      quad(k,k+1,k+2,k+3);
-    }
-  }
-  function diff(a,b){return a.map((x,i)=>x-b[i])}
-  function cross([x,y,z],[a,b,c]){
-    const n=[y*c-z*b,z*a-x*c,x*b-y*a],l=Math.hypot(...n)||1;
-    return n.map(x=>x/l);
-  }
-  function skin(rows,cols,m,point,reverse=false){
-    const grid=Array.from({length:rows+1},(_,j)=>Array.from({length:cols},(_,i)=>point(j/rows,i*2*PI/cols)));
-    const base=vertices.length/7;
-    for(let j=0;j<=rows;j++)for(let i=0;i<cols;i++){
-      const next=(i+1)%cols,prev=(i+cols-1)%cols;
-      const a=diff(grid[j][next],grid[j][prev]);
-      const b=diff(grid[min(rows,j+1)][i],grid[max(0,j-1)][i]);
-      add(grid[j][i],reverse?cross(b,a):cross(a,b),m);
-      if(j<rows){
-        const k=base+j*cols;
-        quad(k+i,k+next,k+cols+next,k+cols+i);
-      }
-    }
-  }
-  function oval(x,y,z,a,b,c,m,cols=16){
-    skin(cols/2,cols,m,(u,t)=>{
-      const v=(u-.5)*3.1415;
-      return [x+a*cos(t)*cos(v),y+b*sin(t)*cos(v),z+c*sin(v)];
-    });
-  }
-  function loft(profile,cols,steps,m){
-    const signed=(x,e)=>Math.sign(x)*pow(abs(x),e);
-    skin((profile.length-1)*steps,cols,m,(t,a)=>{
-      const u=t*(profile.length-1),i=min(profile.length-2,Math.floor(u)),f=u-i;
-      const [z,back,front,width,e]=profile[i].map((b,k)=>{
-        const c=profile[i+1][k],a=profile[max(0,i-1)][k],d=profile[min(profile.length-1,i+2)][k];
-        return b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
-      });
-      return [(front+back)/2+(front-back)/2*signed(cos(a),e),width*signed(sin(a),e),z];
-    });
-  }
-  function upload(){
-    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-    const buffer=(target,arr)=>{
-      const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,arr,gl.STATIC_DRAW);
-    };
-    buffer(gl.ARRAY_BUFFER,new Float32Array(vertices));buffer(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices));
-    for(const [i,n,offset] of [[0,3,0],[1,3,12],[2,1,24]]){
-      gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,offset);
-    }
-    const length=indices.length;
-    vertices=[];indices=[];
-    return {vao,length};
-  }
+  const {add,quad,box,skin,oval,loft,upload}=geometryTools(gl);
   function sedan(detail){
     const cols=detail?112:36,steps=detail?3:1;
     // Three-box body with a raised boot and a sloping bonnet.

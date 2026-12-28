@@ -1,0 +1,2941 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>Cassie — Vehicle Safety Assistant</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --grouped: #f2f2f7;
+      --surface: rgba(255, 255, 255, .76);
+      --surface-strong: rgba(255, 255, 255, .9);
+      --hairline: rgba(60, 60, 67, .13);
+      --text: #1c1c1e;
+      --secondary: #6e6e73;
+      --tertiary: #8e8e93;
+      --blue: #007aff;
+      --green: #34c759;
+      --amber: #ff9500;
+      --red: #ff3b30;
+      --map-bg: rgba(242, 242, 247, .72);
+      
+      background: var(--grouped);
+      color: var(--text);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --grouped: #000;
+        --surface: rgba(28, 28, 30, .76);
+        --surface-strong: rgba(44, 44, 46, .88);
+        --hairline: rgba(255, 255, 255, .12);
+        --text: #f5f5f7;
+        --secondary: #a1a1a6;
+        --tertiary: #8e8e93;
+        --map-bg: rgba(28, 28, 30, .7);
+        
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--grouped); }
+    button { font: inherit; }
+    .topbar {
+      position: sticky;
+      z-index: 5;
+      top: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      padding: 14px max(24px, calc((100vw - 1440px) / 2));
+      border-bottom: 1px solid var(--hairline);
+      background: color-mix(in srgb, var(--grouped) 78%, transparent);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; min-width: max-content; }
+    .brand-mark {
+      display: grid;
+      width: 40px;
+      height: 40px;
+      place-items: center;
+      border-radius: 13px;
+      object-fit: cover;
+      color: white;
+      background: linear-gradient(145deg, #39a2ff, #0066db);
+      box-shadow: 0 5px 16px rgba(0, 122, 255, .22);
+    }
+    .brand-mark svg { width: 23px; height: 23px; }
+    h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.025em; }
+    .brand-caption { margin-top: 3px; color: var(--secondary); font-size: 13px; }
+    .header-right { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+    .header-controls { position: relative; display: flex; align-items: center; gap: 8px; }
+    .connection {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 32px;
+      padding: 0 11px;
+      border: 1px solid var(--hairline);
+      border-radius: 999px;
+      color: var(--secondary);
+      background: var(--surface);
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .connection-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tertiary); }
+    .connection.connected { color: var(--green); }
+    .connection.connected .connection-dot { background: var(--green); animation: pulse 1.8s ease-in-out infinite; }
+    .connection.disconnected .connection-dot { background: var(--red); }
+    @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(52, 199, 89, .14); } }
+    .menu-trigger {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      place-items: center;
+      border: 1px solid var(--hairline);
+      border-radius: 50%;
+      color: var(--secondary);
+      background: var(--map-bg);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, .48), 0 3px 8px rgba(20, 20, 35, .1);
+      cursor: pointer;
+      transition: transform .22s cubic-bezier(.2, .8, .2, 1), background-color .18s ease, color .18s ease, box-shadow .18s ease;
+    }
+    .menu-trigger:hover { color: var(--text); background: var(--surface-strong); }
+    .menu-trigger:active { transform: scale(.94); }
+    .menu-trigger:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; }
+    .menu-trigger svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .action-menu { position: relative; }
+    .menu-trigger { list-style: none; }
+    .menu-trigger::-webkit-details-marker { display: none; }
+    .menu-panel {
+      position: absolute;
+      z-index: 8;
+      top: calc(100% + 10px);
+      right: 0;
+      display: grid;
+      min-width: 228px;
+      padding: 6px;
+      border: 1px solid var(--hairline);
+      border-radius: 17px;
+      background: var(--surface-strong);
+      box-shadow: 0 12px 32px rgba(20, 20, 35, .18);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+    }
+    .menu-item {
+      display: flex;
+      width: 100%;
+      min-height: 38px;
+      align-items: center;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 11px;
+      color: var(--text);
+      background: transparent;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 580;
+      text-align: left;
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .menu-item:hover, .menu-item:focus-visible { outline: none; background: color-mix(in srgb, var(--blue) 10%, transparent); }
+    .menu-separator { height: 1px; margin: 5px 8px; background: var(--hairline); }
+    #more-scenarios-toggle { justify-content: space-between; }
+    #more-scenarios-options { display: grid; gap: 2px; margin: 2px 0 5px 12px; padding-left: 6px; border-left: 1px solid var(--hairline); }
+    #more-scenarios-options[hidden] { display: none; }
+    main { max-width: 1440px; margin: 0 auto; padding: 28px 24px 40px; }
+    #feedback { min-height: 22px; color: var(--secondary); font-size: 14px; text-align: right; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(350px, 1fr); gap: 20px; align-items: stretch; }
+    .column { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 18px; min-width: 0; min-height: 0; }
+    .column > .card:last-child { display: flex; min-height: 0; flex-direction: column; }
+
+    .card {
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid var(--hairline);
+      border-radius: 20px;
+      background: var(--surface);
+      box-shadow: 0 8px 26px rgba(20, 20, 35, .045);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    .card-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 21px 22px 16px; }
+    .card-heading h3 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.015em; }
+    .eyebrow { color: var(--secondary); font-size: 12px; font-weight: 600; letter-spacing: .045em; text-transform: uppercase; }
+    .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 14px 14px; }
+    .stat {
+      min-height: 112px;
+      padding: 15px;
+      border: 1px solid var(--hairline);
+      border-radius: 15px;
+      background: var(--surface-strong);
+    }
+    .stat-label { display: flex; align-items: center; gap: 8px; color: var(--secondary); font-size: 14px; font-weight: 550; }
+    .stat-icon { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 9px; color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); }
+    .stat-icon.green { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
+    .stat-icon.amber { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+    .stat-icon.red { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+    .stat-icon svg { width: 16px; height: 16px; }
+    .stat strong { display: block; margin-top: 15px; font-size: 32px; font-weight: 680; letter-spacing: -.04em; font-variant-numeric: tabular-nums; transition: color .2s ease; }
+    .feed-heading { padding-bottom: 10px; }
+    #alerts { display: grid; flex: 1; min-height: 0; gap: 11px; overflow: auto; margin: 0; padding: 0 16px 16px; list-style: none; }
+    #alerts li { display: flex; gap: 13px; align-items: flex-start; padding: 14px; border: 1px solid var(--hairline); border-radius: 15px; background: var(--surface-strong); }
+    .feed-symbol { flex: 0 0 34px; display: grid; width: 34px; height: 34px; place-items: center; border-radius: 11px; color: var(--amber); background: color-mix(in srgb, var(--amber) 13%, transparent); }
+    .feed-symbol.security { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
+    #peer-status {font-size:12px;color:#ffc255;margin-left:auto}
+    #diagnostics {color:#cad4df;font-size:14px}
+    #radio-health,#security-log {padding:6px 12px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+    .feed-symbol.low {color:#85ceff;background:#14334b}
+    .feed-symbol.medium {color:#ffc255;background:#352715}
+    .feed-symbol.high {color:#ff893a;background:#3d2217}
+    .feed-symbol.critical { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+    .feed-copy { display: grid; min-width: 0; flex: 1; gap: 4px; }
+    .feed-title { display: block; color: var(--text); font-size: 15px; font-weight: 650; line-height: 1.4; }
+    .feed-detail { display: block; color: var(--secondary); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+    @media (max-width: 980px) {
+      .topbar { padding: 13px 20px; gap: 12px; }
+      .header-right { flex-wrap: nowrap; }
+      .layout { grid-template-columns: 1fr; align-items: start; }
+      .column { grid-template-rows: auto auto; }
+      .column > .card:last-child { display: block; min-height: auto; }
+      .layout > .card:first-child { display: block; min-height: auto; }
+      #alerts { max-height: 520px; }
+    }
+    @media (min-width: 981px) and (max-height: 820px) {
+      body { display: flex; height: 100vh; flex-direction: column; }
+      .topbar { flex: 0 0 auto; }
+      main { display: flex; width: 100%; min-height: 0; flex: 1; flex-direction: column; padding-top: 12px; padding-bottom: 2px; }
+      .column { gap: 12px; }
+      .layout { min-height: 0; flex: 1; margin-bottom: 22px; }
+      .layout > .card:first-child .card-heading { padding-top: 12px; padding-bottom: 6px; }
+      .column .card:first-child .card-heading { padding-top: 12px; padding-bottom: 6px; }
+      .stats { gap: 6px; }
+      .stat { min-height: 100px; padding: 10px; }
+      .stat strong { margin-top: 8px; }
+      .feed-heading { padding-top: 12px; padding-bottom: 4px; }
+      #alerts { gap: 6px; }
+      #alerts li { padding: 9px; }
+    }
+    @media (max-width: 560px) {
+      main { padding: 22px 14px 30px; }
+      .topbar { padding-right: 14px; padding-left: 14px; }
+      .brand { min-width: 0; gap: 8px; }
+      .brand-mark { width: 34px; height: 34px; border-radius: 11px; }
+      .brand-caption { font-size: 12px; }
+      .header-right { gap: 7px; }
+      .connection { gap: 5px; padding: 0 8px; font-size: 12px; }
+      .header-controls { gap: 6px; }
+      .menu-trigger { width: 33px; height: 33px; }
+      .menu-panel { min-width: min(228px, calc(100vw - 28px)); }
+      #feedback { text-align: left; }
+      .card-heading { padding-right: 16px; padding-left: 16px; }
+      .stats { padding-right: 10px; padding-left: 10px; gap: 8px; }
+      .stat { min-height: 108px; padding: 13px; }
+      .stat strong { font-size: 28px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  /* Driver display */
+:root{color-scheme:dark;--grouped:#000;--surface:#101113ed;--surface-strong:#17191d;--hairline:#ffffff25;--text:#f6f7fa;--secondary:#afb3bc;--tertiary:#9196a2;--blue:#60baff;--map-bg:#101419;--pad:clamp(16px,2.2vw,46px);font-family:"Segoe UI",Arial,sans-serif}
+body{overflow:hidden;height:100dvh;min-height:0}
+#road{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+main,.layout,.column,.column>.card:first-child{display:contents}
+[hidden],.column>.card:first-child>.card-heading,.column .eyebrow{display:none!important}
+.topbar,.column>.card:last-child,.stats{position:fixed;border:1px solid var(--hairline);background:linear-gradient(118deg,#17181adb,#0e0f11da);border-radius:14px;box-shadow:0 6px 26px #0005;backdrop-filter:blur(14px)}
+.topbar{top:var(--pad);left:var(--pad);padding:9px 12px;gap:15px;z-index:10;backdrop-filter:none;-webkit-backdrop-filter:none}
+.brand,.brand>div{display:flex;align-items:center;gap:9px}
+.brand-mark{width:30px;height:30px;border-radius:8px;box-shadow:none}
+h1{font-size:17px;font-weight:600}
+.brand-caption{font-size:13px;margin:0;padding-left:9px;border-left:1px solid var(--hairline)}
+.header-controls{order:-1;position:static}
+.menu-trigger{color:#b6bdc8;background:none;border:none;cursor:pointer;padding:0}
+.connection{font-size:12px;min-height:25px}
+.connection.connected{color:#62e194;background:#0c2c1d;border-color:#1b5338}
+.action-menu{position:fixed;bottom:var(--pad);left:var(--pad);z-index:12}
+.menu-trigger{color:#90ceff;width:44px;height:44px}
+.menu-trigger svg{width:28px;height:28px}
+.menu-panel{top:auto;bottom:50px;right:auto;left:0;max-height:calc(100dvh - 115px);overflow:auto;width:min(315px,90vw)}
+.picker{padding:10px;color:var(--secondary);font-size:13px}
+select{display:block;width:100%;padding:9px;margin-top:6px;background:#0a0c10;color:white;border:1px solid #ffffff30;border-radius:7px}
+#mini{pointer-events:none;position:fixed;left:var(--pad);top:calc(var(--pad) + 60px);width:min(31vw,480px);height:min(39vh,410px);z-index:2}
+#radar{width:100%;height:100%;mask-image:radial-gradient(ellipse closest-side,black 56%,transparent 110%)}
+#speedbox{position:fixed;top:10vh;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none}
+#speed{font:650 clamp(70px,min(7.7vw,13vh),154px)/1 "Segoe UI",Arial,sans-serif;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+#speedbox span{display:block;font-size:clamp(18px,2vw,32px);color:#a4a6ac;font-weight:300;margin-top:5px}
+#driver,#feedback{font-size:13px;color:var(--secondary);overflow-wrap:anywhere}
+#driver{margin-top:12px;max-width:30vw}
+.column>.card:last-child{right:var(--pad);top:var(--pad);width:clamp(250px,21vw,405px);height:min(48vh,570px)}
+.feed-heading{padding:17px 20px;border-bottom:1px solid var(--hairline)}
+.feed-heading h3{margin:0!important;font-size:16px;font-weight:530}
+#alerts{flex:1;min-height:0;max-height:none;overflow:auto;padding:10px}
+#alerts li{overflow-wrap:anywhere;flex-shrink:0}
+.stats{display:flex;align-items:center;bottom:var(--pad);left:50%;transform:translateX(-50%);padding:13px 6px;gap:0;white-space:nowrap}
+.stat{min-height:0;border:none;background:none;display:flex;gap:6px;align-items:center;padding:0 15px;border-radius:0}
+.stat+.stat{border-left:1px solid var(--hairline)}
+.stat strong,.stat-label{margin:0;font-size:13px;font-weight:450;line-height:20px}
+.stat-icon,.stat-icon:is(.red,.amber,.green){width:18px;height:18px;background:none}
+.stat-icon svg{width:100%;height:100%}
+#feedback{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--pad) + 61px);text-align:center;max-width:58vw;text-shadow:0 1px 5px black}
+
+@media(max-width:1150px){.brand-caption{display:none}}
+@media(max-width:860px){
+.stats{padding:10px 3px}.stat{padding:0 7px}.stat-label,.stat strong{font-size:11px}.stat-label{gap:3px}
+.column>.card:last-child{width:28vw}.feed-heading{padding:12px}.feed-heading h3{font-size:14px}
+#alerts{padding:5px}#alerts li{padding:6px;flex-wrap:wrap}.feed-detail{font-size:11px}
+}
+@media(max-width:720px) and (orientation:portrait){
+:root{--pad:12px}
+.topbar{right:12px;gap:4px;padding:6px 9px}
+#speedbox{top:11%}#speed{font-size:64px}#driver{font-size:11px;margin-top:5px}
+#mini{width:31vw;height:20vh;left:0;top:10%}
+.column>.card:last-child{top:28%;right:12px;width:calc(100% - 24px);height:13%;border-radius:10px}
+.feed-heading{display:none}#alerts li{flex-wrap:nowrap}
+.stats{bottom:12px;display:grid;grid-template-columns:1fr 1fr;width:calc(100% - 120px);padding:5px 0;row-gap:4px}
+.stat{padding:0 5px;gap:3px;justify-content:center}.stat-icon{display:none}.stat-label,.stat strong{font-size:clamp(9px,2.65vw,13px)}
+.stat:nth-child(3){border:none}#feedback{bottom:76px;max-width:94vw;width:100%;font-size:11px}
+}
+@media(max-height:540px) and (orientation:landscape){
+:root{--pad:8px}.topbar{padding:4px 6px;gap:3px}.brand-caption{display:none}.header-right{gap:3px}
+#speedbox{top:4%}#speed{font-size:46px}#driver{margin-top:1px;font-size:10px}#speedbox span{font-size:14px}
+#mini{top:54px}.stats{padding:6px 2px}.stat{padding:0 5px}.stat-icon{display:none}
+#feedback{bottom:46px;font-size:11px}
+}
+
+/* The header and each event are independent surfaces. */
+.column>.card:last-child{height:auto;display:block;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible}
+.feed-heading,#alerts li{border-radius:13px;border:1px solid #ffffff26;background:linear-gradient(118deg,#181a1ef5,#0d0e10f5);box-shadow:0 4px 12px #0004}
+.feed-heading{display:flex}
+#alerts{display:grid;gap:9px;max-height:calc(100dvh - 174px);margin-top:9px;padding:0;overflow:auto}
+#alerts:empty{display:none}
+#alerts li{flex-wrap:nowrap;padding:13px;gap:10px}
+@media(max-width:860px){
+ #alerts li{padding:9px;gap:6px}
+ .feed-symbol{flex-basis:24px;height:24px;border-radius:7px}
+ .feed-title{font-size:13px}
+}
+@media(max-width:720px) and (orientation:portrait){
+ .column>.card:last-child{top:28%;width:calc(100% - 24px)}
+ .feed-heading{padding:6px 11px;border-radius:9px}
+ .feed-heading h3{font-size:13px}
+ #alerts{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:4px;max-height:17dvh}
+ #alerts li{padding:6px;border-radius:8px}
+ #alerts li:only-child{grid-column:1/-1}
+ .feed-symbol{display:none}.feed-title{font-size:11px}.feed-detail{font-size:10px;line-height:1.2}.feed-copy{gap:2px}
+ 
+ .stats{width:calc(100% - 82px);left:auto;right:12px;transform:none}
+}
+/* Dimension shared by the driver bar, feed heading and each event. */
+:root{--bar-height:52px}
+.topbar,.feed-heading,#alerts li{box-sizing:border-box;height:var(--bar-height);min-height:var(--bar-height);padding-block:0;align-items:center}
+#alerts li{padding-inline:12px}
+.feed-copy{gap:2px}
+.feed-title,.feed-detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.24}
+.feed-title{font-size:14px}
+.feed-detail{font-size:12px}
+@media(max-width:860px){
+ #alerts li{padding-inline:7px}
+ .feed-title{font-size:12px}
+ .feed-detail{font-size:10px}
+}
+@media(max-width:720px) and (orientation:portrait){
+ :root{--bar-height:44px}
+ .feed-title{font-size:11px}
+ .feed-detail{font-size:10px}
+ #alerts{max-height:calc(2 * var(--bar-height) + 4px)}
+}
+@media(max-height:540px) and (orientation:landscape){:root{--bar-height:42px}}
+#wave{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:30px;height:30px;color:#abb4c1}
+#wave i{background:currentColor;width:4px;height:4px;border-radius:4px;transition:height .07s}
+#wave[data-state=listening]{color:#78c8ff}
+#wave[data-state=standby]{color:#95a8bc}
+#wave[data-state=speaking]{color:white;filter:drop-shadow(0 0 3px #178aff)}
+.select-wrap{display:block;position:relative;margin-top:6px}
+#vehicle{appearance:none;margin:0;padding-right:34px;min-height:38px}
+.chevron{position:absolute;width:16px;height:16px;right:12px;top:50%;transform:translateY(-50%);stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;pointer-events:none}
+.select-wrap .chevron{right:9px;color:var(--text)}
+#more-scenarios-toggle{position:relative;margin-inline:3px;width:calc(100% - 6px);padding-inline:8px}
+#more-scenarios-toggle[aria-expanded=true] .chevron{transform:translateY(-50%) rotate(180deg)}
+#more-scenarios-toggle .chevron{right:16px}
+#demo[aria-pressed=true]{color:#91cdff}
+body.driving .picker,body.driving .picker+.menu-separator,body.driving #more-scenarios-toggle,body.driving #more-scenarios-options,body.driving #more-scenarios-options+.menu-separator{display:none}
+body.driving #driver{font-variant-numeric:tabular-nums;color:#b9dafe}
+#drive-help{display:none;padding:9px 12px;font-size:12px;color:var(--secondary);line-height:1.65}
+body.driving #drive-help{display:block}
+.trip-tools{padding:6px 10px 10px;font-size:13px;color:#bac7d7;line-height:1.5}
+.trip-tools h4{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#83caff;margin:12px 0 5px}
+.menu-panel details>summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;list-style:none}
+.menu-panel details[open]>summary span{transform:rotate(180deg)}
+.menu-panel [disabled]{opacity:.48}
+#save-last[hidden]{display:none}
+.trip-tools p{margin:5px 0;overflow-wrap:anywhere}
+.trip-tools button{color:#cfe6ff;background:#223143;border-radius:8px;border:1px solid #506784;padding:9px;margin:6px 0}
+.trip-tools select{appearance:auto;min-height:39px;margin-bottom:8px}
+#trip-log,#nearby{font-variant-numeric:tabular-nums;white-space:pre-line;overflow-wrap:anywhere;max-height:155px;overflow:auto}
+#trip-stats{font-weight:600;color:white}
+#sensor-badge{position:fixed;z-index:3;top:5px;left:50%;transform:translateX(-50%);color:#ffda87;background:#16191d;padding:6px 12px;border-radius:8px}
+@media(max-width:720px){.menu-panel{max-width:calc(100vw - 24px);max-height:70dvh}.trip-tools select,.trip-tools button{min-height:44px}#sensor-badge{top:auto;bottom:68px;max-width:90vw;font-size:11px}}
+</style>
+
+<meta name="theme-color" content="#000000" />
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./CAS.png">
+</head>
+<body>
+  <canvas id="town-gl" aria-hidden="true" hidden style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
+  <canvas id="road" aria-label="Perspective view of simulated traffic"></canvas>
+  <div id="speedbox"><strong id="speed">—</strong><span>km/h</span><div id="driver"></div></div>
+  <div id="mini"><canvas id="radar" role="img" aria-label="Nearby vehicles"></canvas></div>
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-mark" src="CAS.png" alt="CAS logo">
+      <div><h1>Cassie</h1><div class="brand-caption">Vehicle Safety Assistant</div></div>
+    </div>
+    <div class="header-right">
+      <div id="connection" class="connection" role="status" aria-live="polite"><span class="connection-dot"></span><span id="connection-label">Connecting</span></div>
+      <div class="header-controls">
+        <span id="wave" role="status" aria-label="Assistant offline"><i></i><i></i><i></i><i></i></span>
+        <details class="action-menu" id="action-menu">
+          <summary class="menu-trigger" aria-label="Open actions menu" title="Actions menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+            <span class="sr-only">Actions menu</span>
+          </summary>
+          <nav class="menu-panel" aria-label="Simulation and report actions">
+            <button class="menu-item" id="assistant" aria-pressed="false" hidden>Background voice · Off</button>
+            <div id="voice-info" hidden style="color:#abb4c1;font-size:12px;line-height:1.4;padding:0 12px 8px"></div>
+            <label class="picker">My vehicle<span class="select-wrap"><select id="vehicle"></select><svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span></label>
+            <div class="menu-separator"></div>
+            <button class="menu-item" id="more-scenarios-toggle" type="button" aria-expanded="false" aria-controls="more-scenarios-options">Scenarios <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
+            <div id="more-scenarios-options" hidden>
+              <button class="menu-item" data-scenario="traffic_sudden_brake" type="button">Traffic Sudden Brake</button>
+              <button class="menu-item" data-scenario="blind_curve_brake" type="button">Blind-Curve Brake</button>
+              <button class="menu-item" data-scenario="intersection_cross" type="button">Intersection (IMA)</button>
+              <button class="menu-item" data-scenario="blind_spot_merge" type="button">Blind-Spot Merge (BSW)</button>
+              <button class="menu-item" data-scenario="turn_across_path" type="button">Turn Across Path (LTA)</button>
+              <button class="menu-item" data-scenario="stationary_hazard" type="button">Stationary Hazard</button>
+              <button class="menu-item" data-scenario="do_not_pass" type="button">Do-Not-Pass (DNPW)</button>
+              <button class="menu-item" data-scenario="wrong_way_driver" type="button">Wrong-Way Driver</button>
+              <div class="menu-separator"></div>
+              <button class="menu-item" data-scenario="spoof_attack" type="button">Spoof Attack</button>
+              <button class="menu-item" id="spoof" type="button">Inject Test Spoof</button>
+            </div>
+            <div class="menu-separator"></div>
+            <div id="drive-help">Paused · Free drive<br>W / ↑ Accelerate &nbsp; A D / ← → Steer<br>S / ↓ Brake, press again to reverse<br>Space · Hard brake &nbsp; R · Reset</div>
+            <button class="menu-item" id="demo" type="button" aria-pressed="false">Demo</button>
+            <button class="menu-item" id="demo-brake" type="button" aria-pressed="false">Demo auto-brake · Off</button>
+            <details id="trip"><summary class="menu-item">Trip &amp; nearby cars<span aria-hidden="true">⌄</span></summary>
+              <div class="trip-tools">
+                <h4>Selected driver</h4><p id="trip-stats">Waiting for movement</p>
+                <h4>Nearby cars</h4><div id="nearby"></div>
+                <h4>Warning history</h4><div id="trip-log"></div>
+                <button type="button" id="save-trip">Save trip report</button>
+                <button type="button" id="save-last" hidden>Save last Demo trip</button>
+              </div>
+            </details>
+            <details id="diagnostics"><summary class="menu-item">V2V diagnostics<span aria-hidden="true">⌄</span></summary>
+              <div class="trip-tools">
+                <label>Road grip<select id="grip"><option value="6.5">Dry</option><option value="4">Wet</option><option value="2.5">Low grip</option></select></label>
+                <label>Simulated link<select id="channel"><option value="normal">Standard</option><option value="urban">Obstructed streets</option><option value="weak">Weak reception</option></select></label>
+                <p id="profile-note">Changes affect the shared simulation. Demo runs locally.</p>
+                <p id="link-detail"></p>
+              </div>
+              <div id="radio-health"></div><div id="security-log"></div>
+            </details>
+            <div class="menu-separator"></div>
+            <a class="menu-item" title="Full session" id="export-report" href="/api/report" download="cassie-session-report.json">Export Report</a>
+            <a class="menu-item" title="Full session" id="print-report" href="/api/report?format=html" target="_blank" rel="noopener">Print Summary</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div id="sensor-badge" hidden></div>
+    <div id="feedback" aria-live="polite"></div>
+    <div class="layout">
+      <div class="column">
+        <section class="card" aria-label="Live metrics">
+          <div class="card-heading"><div><div class="eyebrow">At a glance</div><h3 style="margin-top:4px">Network &amp; Safety</h3></div></div>
+          <div class="stats">
+            <div class="stat" id="vehicle-stat"><div class="stat-label"><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M5 16h14l-1.4-6H6.4L5 16Zm2 0v2m10-2v2M4 12h16M8 10l1-3h6l1 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Vehicles</div><strong id="vehicle-count">0</strong></div>
+            <div class="stat" id="alert-stat"><div class="stat-label"><span class="stat-icon amber"><svg viewBox="0 0 24 24" fill="none"><path d="M12 4 3.8 19h16.4L12 4Zm0 5v4m0 3h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Active Alerts</div><strong id="alert-count">0</strong></div>
+            <div class="stat" id="drop-stat" title="Session-wide packet loss"><div class="stat-label"><span class="stat-icon red"><svg viewBox="0 0 24 24" fill="none"><path d="M5 8a10 10 0 0 1 14 0M8 11a6 6 0 0 1 8 0m-5 3a2 2 0 0 1 2 0m-1 4h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>Packet Loss</div><strong id="drop-rate">0%</strong></div>
+            <div class="stat" id="spoof-stat" title="Blocked packets seen for this vehicle in this tab"><div class="stat-label"><span class="stat-icon green"><svg viewBox="0 0 24 24" fill="none"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Spoofs Blocked</div><strong id="spoofs">0</strong></div>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-heading feed-heading"><div><div class="eyebrow">Live updates</div><h3 style="margin-top:4px">Security Feed</h3></div><span id="peer-status" aria-live="polite"></span></div>
+          <ul id="alerts" aria-live="polite">          </ul>
+        </section>
+      </div>
+    </div>
+  </main>
+<script src="./safety.js?v=bench-10"></script>
+  <script>
+    const connection = document.getElementById("connection");
+    const connectionLabel = document.getElementById("connection-label");
+    const feedback = document.getElementById("feedback");
+    let latest = { vehicles: [], alerts: [], radio: {}, metrics: {}, security_events: [] };
+    const feedNodes = new Map();
+    let previousEntries=new Set(), recentEntries=[], feedOwner=null;
+
+    const spoofGhostSeenAt = new Map();
+    const spoofGhostLifetimeMs = 5000;
+    const defaultConfig = {
+      critical_ttc_seconds: 1.5,
+      warning_ttc_seconds: 3.0,
+      packet_drop_rate: 0.01,
+      comm_range_m: 300,
+      channel_capacity_hz: 300
+    };
+    const scenarioNames = {
+      town:'Town drive',
+      traffic_sudden_brake: "Traffic Sudden Brake",
+      blind_curve_brake: "Blind-Curve Brake",
+      intersection_cross: "Intersection",
+      blind_spot_merge: "Blind-Spot Merge",
+      turn_across_path: "Turn Across Path",
+      stationary_hazard: "Stationary Hazard",
+      do_not_pass: "Do Not Pass",
+      wrong_way_driver: "Wrong-Way Driver",
+      spoof_attack: "Spoof Attack"
+    };
+
+    function vehicleMapName(vehicle) {
+      const id = String(vehicle.vehicle_id || "");
+      const suffixNames = [
+        ["BLOCKING_TRUCK", "Blocking truck"],
+        ["BLIND_SPOT", "Blind-spot vehicle"],
+        ["WRONG_WAY", "Wrong-way"],
+        ["ADJACENT", "Adjacent"],
+        ["ONCOMING", "Oncoming"],
+        ["DISABLED", "Disabled"],
+        ["TURNING", "Turning"],
+        ["HOST", "Host"],
+        ["LEAD", "Lead"],
+        ["CROSS", "Cross traffic"],
+        ["TRUCK", "Truck"]
+      ];
+      for (const [suffix, name] of suffixNames) {
+        if (new RegExp(`(?:^|_)${suffix}$`, "i").test(id)) return name;
+      }
+      return id;
+    }
+
+    function readableLabel(value) { if(value==="EEBL")return "Emergency braking";
+      return String(value || "")
+        .replaceAll("_", " ")
+        .toLowerCase()
+        .replace(/\b[a-z]/g, letter => letter.toUpperCase());
+    }
+
+    function securityEventKey(event) {
+      return event.event_id || `${event.timestamp}:${event.vehicle_id}:${event.receiver_id}`;
+    }
+
+    function bumpCounter(id, value, displayValue) {
+      document.getElementById(id).textContent = displayValue;
+    }
+
+    const feedLabels = {
+      QUEUE_BRAKING: 'Traffic braking ahead',
+      EEBL: 'Car braking',
+      SHORT_HEADWAY: 'Following too closely',
+      BLIND_CURVE_WARNING: 'Car around the bend',
+      BLIND_SPOT_LANE_CHANGE: 'Car in blind spot',
+      DO_NOT_PASS: 'Unsafe to overtake',
+      TURN_ACROSS_PATH: 'Oncoming car at turn',
+      WRONG_WAY_DRIVER: 'Wrong-way car',
+      HOST_WRONG_WAY: 'Going the wrong way',
+      STATIONARY_HAZARD: 'Stopped car',
+      INTERSECTION_WARNING: 'Traffic at junction',
+      INTERSECTION_CONFLICT: 'Car crossing',
+      REAR_CROSS_TRAFFIC: 'Cross traffic behind',
+      REAR_COLLISION: 'Car closing in',
+      CUT_IN: 'Car cutting in',
+      ADVISORY: 'Car in your path',
+      COLLISION_WARNING: 'Collision risk'
+    };
+    const feedLevels = {low:'Advisory', medium:'Caution', high:'Warning', critical:'Urgent'};
+    function feedMessage(a) {
+      if(a.alert_type==='SPOOF_BLOCKED')return ['Unverified message','Your car · Blocked'];
+      const r=a.risk||{}, type=a.alert_type;
+      let title=feedLabels[type]||'Traffic risk';
+      let side=r.side;
+      if(type==='HOST_WRONG_WAY')side='Your car';
+      if(type==='BLIND_SPOT_LANE_CHANGE'){
+        if(r.gap_m>11&&r.closing_mps< -5)title='Car coming up fast';
+      }
+      if(type==='SHORT_HEADWAY'&&r.peer_braking)title='Car braking nearby';
+      if(type==='BLIND_CURVE_WARNING'&&r.peer_braking)title='Braking on bend';
+      if(type==='COLLISION_WARNING'){
+        if(r.crossing)title='Car crossing';
+        else if(side==='Ahead'&&r.peer_kmh===0)title='Stopped car';
+        else if(side==='Ahead'&&r.oncoming&&r.same_lane)title='Oncoming car';
+        else if(side==='Ahead'&&r.peer_braking)title='Car braking';
+      }
+      const where={Left:'On your left',Right:'On your right',Ahead:'Ahead',Behind:'Behind you','Your car':'Your car'}[side];
+      return [title,(where||'Nearby')+' · '+(feedLevels[a.severity]||'Notice')];
+    }
+
+    function feedItem(key, symbolClass, symbolText, titleText, detailText) {
+      let item = feedNodes.get(key);
+      if (!item) {
+        item = document.createElement("li");
+        const symbol = document.createElement("span");
+        symbol.className = "feed-symbol";
+        const copy = document.createElement("span");
+        copy.className = "feed-copy";
+        const title = document.createElement("span");
+        title.className = "feed-title";
+        const detail = document.createElement("span");
+        detail.className = "feed-detail";
+        copy.append(title, detail);
+        item.append(symbol, copy);
+        feedNodes.set(key, item);
+      }
+      const symbol = item.firstElementChild;
+      const copy = symbol.nextElementSibling;
+      if(symbol.className!==symbolClass)symbol.className=symbolClass;
+      if(symbol.textContent!==symbolText)symbol.textContent=symbolText;
+      if(copy.firstElementChild.textContent!==titleText)copy.firstElementChild.textContent=titleText;
+      if(copy.lastElementChild.textContent!==detailText)copy.lastElementChild.textContent=detailText;
+      return item;
+    }
+
+    function scenarioForVehicleId(vehicleId) {
+      const id = String(vehicleId || "");
+      for (const [scenarioName, label] of Object.entries(scenarioNames)) {
+        const prefix = `${scenarioName.toUpperCase()}_`;
+        if (!id.startsWith(prefix)) continue;
+        const runId = id.slice(prefix.length).split("_")[0];
+        if (runId) return { key: `${prefix}${runId}`, label };
+      }
+      return null;
+    }
+
+    let browserMode = false;
+    let backendAvailable = false;
+    let currentSocket = null;
+    let backendProbeTimer = null;
+    let localTicker = null;
+    let localScenario = null;
+    let localClock = 0;
+    let localAlertSequence = 0;
+    let localSecuritySequence = 0;
+    let localConfig = { ...defaultConfig };
+    function createSimulation(){
+      const seed=new URLSearchParams(location.search).get("seed");
+      let state=Number(seed)>>>0;
+      return {
+      random:seed===null?Math.random:()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296),
+      pending:[], obstructed:0, history: [], incidents: [], computeMs:0,
+      totalTicks: 0,
+      uniqueAlerts: 0,
+      blockedSpoofs: 0,
+      packetsSent: 0,
+      packetsDropped: 0,
+      packetsOutOfRange: 0,
+      channelUtilizationTotal: 0,
+      warningLeadTimeTotal: 0,
+      warningLeadTimeSamples: 0,
+      activeEpisodes: new Set(),
+      lastBroadcast: new Map(),
+      received: new Map(),
+      securityEvents: [],
+      latest: null
+    }}
+    let localSimulation=createSimulation();
+
+    function validConfig(config) {
+      return config && Object.keys(defaultConfig).every(name =>
+        Number.isFinite(Number(config[name]))
+      );
+    }
+
+    async function probeBackendConfig() {
+      if(location.protocol==="file:") return null;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        const response = await fetch("/api/config", {
+          cache: "no-store",
+          signal: controller.signal
+        });
+        if (!response.ok) return null;
+        const config = await response.json();
+        return validConfig(config) ? config : null;
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          console.info("Backend unavailable; using browser simulation.");
+        }
+        return null;
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    function localVehicle(scenario, runId, name, x, y, speed, heading, options = {}) {
+      return {
+        vehicle_id: `${scenario.toUpperCase()}_${runId}_${name}`,
+        x,
+        y,
+        speed_mps: speed,
+        heading_rad: heading,
+        braking: false,
+        intersection_id: null,
+        occluded: false,
+        turn_signal: "none",
+        yaw_rate: 0,
+        lane_id: null,
+        is_disabled: false,
+        ...options
+      };
+    }
+
+    function localScenarioVehicles(scenario, elapsed, runId) {
+      const t = Math.max(0, elapsed);
+      if (scenario === "blind_curve_brake") {
+        const brakingElapsed = Math.max(0, Math.min(t - 3, 3.5));
+        return [
+          localVehicle(scenario, runId, "HOST", t * 24, 0, 24, 0, { occluded: true }),
+          localVehicle(scenario, runId, "LEAD", 90 + Math.max(0, t - 3) * 20, 0,
+            Math.max(0, 22 - brakingElapsed * 7.5), 0,
+            { braking: 3 <= t && t <= 6.5, occluded: true })
+        ];
+      }
+      if (scenario === "traffic_sudden_brake") {
+        const brakingElapsed = Math.max(0, t - 0.5);
+        const brakingTime = Math.min(brakingElapsed, 26 / 8);
+        const hostX = 26 * t;
+        return [
+          localVehicle(scenario, runId, "HOST", hostX, 0, 26, 0),
+          localVehicle(scenario, runId, "LEAD",
+            55 + hostX - 0.5 * 8 * brakingTime ** 2, 0,
+            Math.max(0, 26 - 8 * brakingElapsed), 0,
+            { braking: brakingElapsed > 0 && 26 - 8 * brakingElapsed > 0 }),
+          localVehicle(scenario, runId, "ADJACENT", hostX + 12, -3.6, 26, 0)
+        ];
+      }
+      if (scenario === "spoof_attack") {
+        return [
+          localVehicle(scenario, runId, "HOST", t * 15, 0, 15, 0),
+          localVehicle(scenario, runId, "LEAD", 100 + t * 12, 0, 12, 0)
+        ];
+      }
+      if (scenario === "intersection_cross") {
+        return [
+          localVehicle(scenario, runId, "HOST", t * 10, 0, 10, 0, { lane_id: 1 }),
+          localVehicle(scenario, runId, "CROSS", 20, -20 + t * 10, 10, Math.PI / 2, { lane_id: 2 })
+        ];
+      }
+      if (scenario === "turn_across_path") {
+        return [
+          localVehicle(scenario, runId, "TURNING", t * 12, 0, 12, 0, {
+            intersection_id: "TURN_JUNCTION", occluded: true, turn_signal: "right", yaw_rate: -0.2, lane_id: 1
+          }),
+          localVehicle(scenario, runId, "BLOCKING_TRUCK", 42 + t * 12, 0, 12, 0, { lane_id: 1 }),
+          localVehicle(scenario, runId, "ONCOMING", 100 - t * 15, -3.6, 15, Math.PI, { lane_id: -1 })
+        ];
+      }
+      if (scenario === "do_not_pass") {
+        return [
+          localVehicle(scenario, runId, "HOST", t * 20, 0, 20, 0, { turn_signal: "right", lane_id: 1 }),
+          localVehicle(scenario, runId, "TRUCK", 35 + t * 10, 0, 10, 0, { lane_id: 1 }),
+          localVehicle(scenario, runId, "ONCOMING", 160 - t * 25, -3.6, 25, Math.PI, { lane_id: -1 })
+        ];
+      }
+      if (scenario === "blind_spot_merge") {
+        return [
+          localVehicle(scenario, runId, "HOST", t * 18, 0, 18, 0, { turn_signal: "right", lane_id: 1 }),
+          localVehicle(scenario, runId, "BLIND_SPOT", -24 + t * 25, -3.6, 25, 0, { lane_id: 2 })
+        ];
+      }
+      if (scenario === "wrong_way_driver") {
+        return [
+          localVehicle(scenario, runId, "HOST", t * 20, 0, 20, 0, { lane_heading_rad:0, lane_id: 1 }),
+          localVehicle(scenario, runId, "WRONG_WAY", 180 - t * 20, 0, 20, Math.PI, { lane_id: 1, lane_heading_rad:0 })
+        ];
+      }
+      if (scenario === "stationary_hazard") {
+        return [
+          localVehicle(scenario, runId, "HOST", t * 20, 0, 20, 0, { lane_id: 1 }),
+          localVehicle(scenario, runId, "DISABLED", 150, 0, 0, 0, {
+            turn_signal: "hazard", lane_id: 1, is_disabled: true
+          })
+        ];
+      }
+      throw new Error(`Unknown scenario: ${scenario}`);
+    }
+
+    function localSecurityEvent(receiverId, vehicleId, now, x = 35, y = 0) {
+      const event = {
+        timestamp: now,
+        receiver_id: receiverId,
+        vehicle_id: vehicleId,
+        accepted: false,
+        reason: "invalid_signature",
+        event_id: `browser-security-${++localSecuritySequence}`,
+        x,
+        y
+      };
+      localSimulation.blockedSpoofs++;
+      localSimulation.securityEvents = [event, ...localSimulation.securityEvents].slice(0, 100);
+      return event;
+    }
+
+    function localSnapshot(vehicles, now) {
+      const desiredRates = new Map(vehicles.map(vehicle => [
+        vehicle.vehicle_id,
+        vehicle.braking ? 10 : 2
+      ]));
+      const requestedRate = [...desiredRates.values()].reduce((sum, rate) => sum + rate, 0);
+      const loadScale = Math.max(
+        1,
+        requestedRate / localConfig.channel_capacity_hz,
+        requestedRate * 0.002
+      );
+      const effectiveRates = new Map([...desiredRates].map(([id, rate]) => [id, rate / loadScale]));
+      const requestedUtilization = requestedRate * 0.002;
+      const capacityUtilization = Math.min(1, localConfig.channel_capacity_hz * 0.002);
+      const congestion = Math.max(0, requestedUtilization - capacityUtilization);
+      const vehicleById = new Map(vehicles.map(vehicle => [vehicle.vehicle_id, vehicle]));
+
+      for (const [id, rate] of desiredRates) {
+        const last = localSimulation.lastBroadcast.get(id);
+        if (last !== undefined && now - last + 1e-9 < 1 / effectiveRates.get(id)) continue;
+        localSimulation.lastBroadcast.set(id, now);
+        const sender = vehicleById.get(id);
+        const noise=()=>localConfig.gps_error_m?(localSimulation.random()*2-1)*localConfig.gps_error_m:0;
+        const fix={...sender,x:sender.x+noise(),y:sender.y+noise()};
+        for (const receiver of vehicles) {
+          if (receiver.vehicle_id === id) continue;
+          const distance = Math.hypot(receiver.x - sender.x, receiver.y - sender.y);
+          if (distance > localConfig.comm_range_m) {
+            localSimulation.packetsOutOfRange++;
+            continue;
+          }
+          const blocked=sender.occluded||receiver.occluded||
+            (town&&localConfig.obstruction_loss&&!streetVisible(receiver,relative(sender,receiver)));
+          if(blocked)localSimulation.obstructed++;
+          const penalty=blocked?(localConfig.obstruction_loss||0):0;
+          const dropProbability = Math.min(
+            0.95,
+            localConfig.packet_drop_rate
+              + 0.25 * (distance / localConfig.comm_range_m) ** 2
+              + congestion * 0.2 + penalty
+          );
+          localSimulation.packetsSent++;
+          if (localSimulation.random() < dropProbability) {
+            localSimulation.packetsDropped++;
+            continue;
+          }
+          const delay=(localConfig.max_latency_seconds||0)*localSimulation.random()*(1+penalty);
+          localSimulation.pending.push({to:receiver.vehicle_id,id,vehicle:fix,timestamp:now,due:now+delay});
+        }
+      }
+      localSimulation.pending=localSimulation.pending.filter(m=>{
+        if(!vehicleById.has(m.to)||!vehicleById.has(m.id)||now-m.timestamp>1)return false;
+        if(m.due>now)return true;
+        if(!localSimulation.received.has(m.to))localSimulation.received.set(m.to,new Map());
+        const inbox=localSimulation.received.get(m.to);
+        if((inbox.get(m.id)?.timestamp??-Infinity)<m.timestamp)inbox.set(m.id,m);
+        return false;
+      });
+
+      const hosts=vehicles.map(host=>{
+        const messages=localSimulation.received.get(host.vehicle_id)||new Map();
+        const reports=[];
+        for(const [id,m] of messages){
+          if(now-m.timestamp>1||!vehicleById.has(id))messages.delete(id);
+          else reports.push({...m.vehicle,timestamp:m.timestamp});
+        }
+        return {host,reports};
+      });
+      const {alerts,history,events,peers,compute_ms}=CassieSafety.evaluate({hosts,now,config:localConfig,history:localSimulation.history});
+      localSimulation.history=history;
+      localSimulation.computeMs+=compute_ms;
+      localSimulation.incidents.push(...events);
+      if(localSimulation.incidents.length>200)localSimulation.incidents.splice(0,localSimulation.incidents.length-200);
+      const activeEpisodes=new Set(),newEpisodeKeys=new Set(),newAlerts=[];
+      for(const alert of alerts){
+          const pair=[alert.vehicle_id,alert.other_vehicle_id].sort();
+          const episode = `${pair[0]}|${pair[1]}|${alert.alert_type}`;
+          activeEpisodes.add(episode);
+          if (!localSimulation.activeEpisodes.has(episode) && !newEpisodeKeys.has(episode)) {
+            newAlerts.push(alert);
+            newEpisodeKeys.add(episode);
+          }
+        }
+      localSimulation.uniqueAlerts += newAlerts.length;
+      localSimulation.warningLeadTimeTotal += newAlerts.reduce((sum, alert) => sum + alert.ttc_seconds, 0);
+      localSimulation.warningLeadTimeSamples += newAlerts.length;
+      localSimulation.activeEpisodes = activeEpisodes;
+      localSimulation.totalTicks++;
+      const channelUtilization = [...effectiveRates.values()].reduce((sum, rate) => sum + rate, 0) * 0.002;
+      localSimulation.channelUtilizationTotal += channelUtilization;
+      localClock = now;
+      const radio = {
+        obstructed:localSimulation.obstructed,
+        packets_sent: localSimulation.packetsSent,
+        packets_dropped: localSimulation.packetsDropped,
+        packets_out_of_range: localSimulation.packetsOutOfRange,
+        aggregate_broadcast_rate_hz: [...effectiveRates.values()].reduce((sum, rate) => sum + rate, 0),
+        channel_capacity_hz: localConfig.channel_capacity_hz,
+        channel_utilization: channelUtilization,
+        packet_drop_rate: localSimulation.packetsSent
+          ? localSimulation.packetsDropped / localSimulation.packetsSent
+          : 0
+      };
+      const snapshot = {
+        timestamp: now,
+        total_ticks: localSimulation.totalTicks,
+        vehicles,
+        alerts,
+        active_alerts: alerts,
+        reporting_peers:Object.fromEntries(peers),
+        new_alerts: newAlerts,
+        unique_alerts: localSimulation.uniqueAlerts,
+        average_channel_utilization: localSimulation.channelUtilizationTotal / localSimulation.totalTicks,
+        warning_lead_time_seconds: localSimulation.warningLeadTimeSamples
+          ? localSimulation.warningLeadTimeTotal / localSimulation.warningLeadTimeSamples
+          : null,
+        radio,
+        metrics: {
+          active_alerts: alerts.length,
+          alerts: localSimulation.uniqueAlerts,
+          unique_alerts: localSimulation.uniqueAlerts,
+          spoofed_packets_blocked: localSimulation.blockedSpoofs
+        },
+        broadcast_rates_hz: Object.fromEntries(effectiveRates),
+        security_events: localSimulation.securityEvents
+      };
+      localSimulation.latest = snapshot;
+      return snapshot;
+    }
+
+// Town geometry is in metres. Both cameras and the safety engine use the same poses.
+const block=80, lane=1.85;
+function route(nodes){
+  const corners=nodes.map(([x,y],i)=>{
+    const prev=nodes[(i+nodes.length-1)%nodes.length],next=nodes[(i+1)%nodes.length];
+    const a=Math.sign(x-prev[0]),b=Math.sign(y-prev[1]),c=Math.sign(next[0]-x),d=Math.sign(next[1]-y);
+    const r=9-lane*(a*d-b*c);
+    const X=x*block-lane*(b+d),Y=y*block+lane*(a+c);
+    return {x:X,y:Y,a,b,c,d,r};
+  });
+  const legs=[];let length=0;
+  for(let i=0;i<corners.length;i++){
+    const q=corners[i],n=corners[(i+1)%corners.length];
+    const x=q.x+q.c*q.r,y=q.y+q.d*q.r;
+    const straight=Math.hypot(n.x-n.a*n.r-x,n.y-n.b*n.r-y);
+    legs.push({start:length,x,y,angle:Math.atan2(q.d,q.c),straight,n});
+    length+=straight+n.r*Math.PI/2;
+  }
+  function pose(distance){
+    const s=((distance%length)+length)%length;
+    const leg=legs.findLast(l=>s>=l.start),u=s-leg.start,{n}=leg;
+    const bend=Math.max(0,u-leg.straight)/n.r;
+    const side=n.a*n.d-n.b*n.c;
+    const ahead=Math.min(u,leg.straight)+n.r*Math.sin(bend);
+    const lateral=n.r*(1-Math.cos(bend));
+    return {x:leg.x+n.a*ahead+n.c*lateral,y:leg.y+n.b*ahead+n.d*lateral,
+      heading_rad:leg.angle+side*bend,remaining:leg.straight-u,leg,u};
+  }
+  return {pose,legs,length};
+}
+const commuters=[
+  [route([[0,0],[0,1],[4,1],[4,0]]),207,10],
+  [route([[1,-1],[1,2],[3,2],[3,-1]]),53,8],
+  [route([[4,0],[4,3],[2,3],[2,0]]),22,9],
+  [route([[0,4],[3,4],[3,1],[0,1]]),150,11],
+  [route([[2,4],[2,1],[0,1],[0,4]]),61,9],
+  [route([[0,0],[3,0],[3,2],[0,2]]),62,9],
+  [route([[2,-1],[2,3],[4,3],[4,-1]]),115,10],
+  [route([[3,0],[0,0],[0,-2],[3,-2]]),108,11]
+];
+const demoButton=document.getElementById('demo');
+let town=null;
+const driveKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyR']);
+const held=new Set();
+function parkedCar(){
+  return {vehicle_id:'TOWN_1_HOST',x:42,y:lane,heading_rad:0,v:0,steer:0,braking:false,reverse:false,yaw:0};
+}
+function releaseKeys(){
+  held.clear();
+  if(town)town.car.reverse=false;
+}
+function resetCar(){
+  releaseKeys();
+  town.car=parkedCar();
+  for(let i=0;i<6&&town.lastCars.some(v=>overlaps(body(town.car.x,town.car.y,0),v));i++)town.car.x-=6;
+  town.trail=[];
+  choice=role='';motion=[];
+  localSimulation.pending=[];localSimulation.received.clear();localSimulation.lastBroadcast.clear();localSimulation.history=[];town.assist=false;
+  feedback.textContent='Car reset';
+}
+function control(code,pressed){
+  if(!pressed){held.delete(code);return}
+  if(!town||held.has(code))return;
+  if(code==='KeyR'){resetCar();return}
+  if(code==='KeyS'||code==='ArrowDown')town.car.reverse=town.car.v<=0;
+  held.add(code);
+}
+window.addEventListener('keydown',event=>{
+  if(!town||!driveKeys.has(event.code)||event.ctrlKey||event.altKey||event.metaKey||actionMenu.open)return;
+  if(event.target.closest('input,textarea,[contenteditable=true]'))return;
+  event.preventDefault();
+  if(!event.repeat)control(event.code,true);
+});
+window.addEventListener('keyup',event=>control(event.code,false));
+window.addEventListener('blur',releaseKeys);
+document.addEventListener('visibilitychange',releaseKeys);
+document.getElementById('action-menu').addEventListener('toggle',event=>{if(event.target.open)releaseKeys()});
+function body(x,y,a){
+  return {x,y,c:Math.cos(a),s:Math.sin(a)};
+}
+function overlaps(p,q){
+  const dx=q.x-p.x,dy=q.y-p.y;
+  if(dx*dx+dy*dy>64)return false;
+  const dot=Math.abs(p.c*q.c+p.s*q.s),cross=Math.abs(p.s*q.c-p.c*q.s);
+  for(const v of [p,q]){
+    const o=v===p?q:p;
+    if(Math.abs(dx*v.c+dy*v.s)>=((v.length_m??4.44)+(o.length_m??4.44)*dot+(o.width_m??1.94)*cross)/2)return false;
+    if(Math.abs(dy*v.c-dx*v.s)>=((v.width_m??1.94)+(o.width_m??1.94)*dot+(o.length_m??4.44)*cross)/2)return false;
+  }
+  return true;
+}
+// Each pavement is a square inset from the street grid. Test the whole
+// oriented car against it, including the corner between perpendicular roads.
+const curbOffset=3.7;
+function curbContact(q){
+  const dx=q.x-(Math.floor(q.x/block)+.5)*block;
+  const dy=q.y-(Math.floor(q.y/block)+.5)*block;
+  const half=block/2-curbOffset;
+  let closest=null;
+  for(const [x,y] of [[1,0],[0,1],[q.c,q.s],[-q.s,q.c]]){
+    const center=dx*x+dy*y;
+    const radius=2.31*Math.abs(q.c*x+q.s*y)+1.04*Math.abs(q.c*y-q.s*x);
+    const depth=half*(Math.abs(x)+Math.abs(y))+radius-Math.abs(center);
+    if(depth<=0)return null;
+    if(!closest||depth<closest.depth){
+      const sign=center<0?-1:1;
+      closest={x:x*sign,y:y*sign,depth};
+    }
+  }
+  return closest;
+}
+function slideAtCurb(p,next,hit,dt){
+  const normal=next.c*hit.x+next.s*hit.y;
+  const approach=p.v*normal;
+  let heading=p.heading_rad+p.yaw*dt;
+  if(approach<0){
+    if(Math.abs(normal)>.86){
+      // A near-square hit rebounds briefly instead of pinning the car.
+      p.v=-Math.sign(p.v)*Math.min(2.6,Math.abs(approach)*.23);
+      p.rebound=.19;
+    }else{
+      const tangent=Math.atan2(next.s-normal*hit.y,next.c-normal*hit.x);
+      const angle=Math.atan2(Math.sin(tangent-heading),Math.cos(tangent-heading));
+      heading+=angle*(1-Math.exp(-dt*15));
+      if(!p.rubbing)p.v*=Math.sqrt(1-normal*normal);
+      p.v*=Math.exp(-dt*.65);
+    }
+    p.steer*=Math.exp(-dt*18);
+    p.rubbing=.12;
+  }
+  const corrected=body(next.x,next.y,heading);
+  const penetration=curbContact(corrected);
+  if(penetration){
+    corrected.x+=penetration.x*(penetration.depth+.0001);
+    corrected.y+=penetration.y*(penetration.depth+.0001);
+  }
+  p.yaw=(heading-p.heading_rad)/dt;
+  return corrected;
+}
+function driveStep(dt,traffic){
+  const p=town.car;
+  const forward=held.has('KeyW')||held.has('ArrowUp');
+  const back=held.has('KeyS')||held.has('ArrowDown');
+  const turn=Number(held.has('KeyA')||held.has('ArrowLeft'))-Number(held.has('KeyD')||held.has('ArrowRight'));
+  const emergency=held.has('Space')||town.assist;
+  const speed=Math.abs(p.v);
+  p.rubbing=Math.max(0,(p.rubbing||0)-dt);
+  p.rebound=Math.max(0,(p.rebound||0)-dt);
+  p.braking=emergency||(forward&&back)||(back&&!p.reverse)||(forward&&p.v<0);
+  const slow=amount=>Math.sign(p.v)*Math.max(0,speed-amount*dt)||0;
+  if(p.rebound)p.v=slow(.9);
+  else if(p.braking)p.v=slow((emergency?13:8.5)*(localConfig.decel_mps2??6.5)/6.5);
+  else if(forward)p.v=Math.min(29,p.v+dt*(4.9-.0055*speed*speed));
+  else if(back&&p.reverse)p.v=Math.max(-6,p.v-3.2*dt);
+  else p.v=slow(.85+.004*speed*speed);
+  p.steer+=(turn-p.steer)*(1-Math.exp(-dt*(turn?7:12)));
+  const angle=p.steer*.56/(1+speed*speed*.011);
+  p.yaw=p.v*Math.tan(angle)/2.68;
+  const a=p.heading_rad+p.yaw*dt*.5;
+  let next=body(p.x+Math.cos(a)*p.v*dt,p.y+Math.sin(a)*p.v*dt,p.heading_rad+p.yaw*dt);
+  const hit=curbContact(next);
+  if(hit)next=slideAtCurb(p,next,hit,dt);
+  if(traffic.some(q=>overlaps(next,q))){
+    if(speed>1.5)feedback.textContent='Contact · Press R to reset';
+    p.v=p.yaw=0;p.braking=true;
+  }else{
+    p.x=next.x;p.y=next.y;p.heading_rad+=p.yaw*dt;
+  }
+}
+function townTick(dt){
+  const p=town.car,player=body(p.x,p.y,p.heading_rad);
+  const npcs=[];
+  // Repeat the street network in both directions, wrapping traffic outside the visible area.
+  const wrap=d=>d-4*block*Math.round(d/(4*block));
+  for(const [i,[path,offset,limit]] of commuters.entries()){
+    const driver=town.drivers[i];
+    const pose=d=>{
+      const q=path.pose(d);
+      return {...body(p.x+wrap(q.x-p.x),p.y+wrap(q.y-p.y),q.heading_rad),
+        length_m:i%3===0?3.65:i%3===1?4.44:5.15,width_m:i%3===0?1.65:i%3===1?1.94:2.02};
+    };
+    const distance=offset+driver.travel;
+    const now=pose(distance),remaining=path.pose(distance).remaining;
+    let target=remaining<12?5.5:limit;
+    // Slow for traffic in this lane, including the player. Cross traffic yields on approach.
+    for(const other of [player,...npcs,...town.lastCars.slice(i+1)]){
+      const dx=other.x-now.x,dy=other.y-now.y;
+      const gap=dx*now.c+dy*now.s,lateral=dx*now.s-dy*now.c;
+      if(gap>0&&gap<32&&Math.abs(lateral)<2.1)
+        target=Math.min(target,Math.sqrt(7*Math.max(0,gap-7)));
+      const transverse=other.s*now.c-other.c*now.s;
+      if(Math.abs(transverse)>.8&&gap>4&&gap<19&&Math.abs(lateral)<14&&lateral*transverse>0)
+        target=Math.min(target,Math.sqrt(8*Math.max(0,gap-6)));
+    }
+    const braking=target<driver.speed-.1;
+    driver.speed+=Math.max(-5.5*dt,Math.min(2.5*dt,target-driver.speed));
+    const step=driver.speed*dt;
+    const ahead=pose(distance+step);
+    const blocked=overlaps(player,ahead)||npcs.some(other=>overlaps(other,ahead));
+    if(!blocked)driver.travel+=step;
+    else driver.speed=0;
+    const q=blocked?now:ahead;
+    npcs.push({...localVehicle('town',1,'CAR'+(i+1),q.x,q.y,driver.speed,Math.atan2(q.s,q.c),
+      {town:true,braking:braking||blocked,yaw_rate:step>0?Math.atan2(q.s*now.c-q.c*now.s,q.c*now.c+q.s*now.s)/dt:0}),...q});
+  }
+  town.lastCars=npcs;
+  const steps=Math.max(1,Math.ceil(dt*100));
+  for(let i=0;i<steps;i++)driveStep(dt/steps,npcs);
+  if(!town.trail.length||Math.hypot(p.x-town.trail.at(-1).x,p.y-town.trail.at(-1).y)>1.5){
+    town.trail.push({x:p.x,y:p.y});if(town.trail.length>96)town.trail.shift();
+  }
+  const cars=[localVehicle('town',1,'HOST',p.x,p.y,Math.abs(p.v),p.heading_rad,
+    {town:true,length_m:4.44,width_m:1.94,reversing:p.v<0,braking:p.braking,yaw_rate:p.yaw,turn_signal:Math.abs(p.steer)>.35?(p.steer>0?'left':'right'):'none'}),
+    ...npcs.map(({c,s,...v})=>v)];
+  // Use the travel direction for safety geometry, but retain the body heading for the camera.
+  const sensed=p.v<0?[{...cars[0],heading_rad:p.heading_rad+Math.PI},...cars.slice(1)]:cars;
+  const next=localSnapshot(sensed,localClock+dt);
+  // Demo only. Never issue commands outside the simulated player.
+  town.assist=assistButton.getAttribute('aria-pressed')==='true' && p.v>0 && next.alerts.some(a=>
+    a.vehicle_id===p.vehicle_id && a.severity==='critical' && a.risk?.side==='Ahead' &&
+    a.risk.hit!==null && a.risk.hit<=1.2*6.5/(localConfig.decel_mps2??6.5) && a.risk.closing_mps>0 && a.risk.age_s<=.55);
+  next.vehicles=cars;
+  update(next);
+}
+
+// Cars on parallel streets behind buildings belong on the map only.
+function streetVisible(host,car){
+  const c=Math.cos(host.heading_rad),s=Math.sin(host.heading_rad);
+  const dx=c*car.z+s*car.x,dy=s*car.z-c*car.x;
+  const steps=Math.ceil(Math.hypot(dx,dy)/3);
+  for(let i=1;i<steps;i++){
+    const x=host.x+dx*i/steps,y=host.y+dy*i/steps;
+    if(Math.abs(x-block*Math.round(x/block))>7&&Math.abs(y-block*Math.round(y/block))>7)return false;
+  }
+  return true;
+}
+const assistButton=document.getElementById('demo-brake');
+assistButton.onclick=()=>{
+  const on=assistButton.getAttribute('aria-pressed')!=='true';
+  assistButton.setAttribute('aria-pressed',String(on));
+  assistButton.textContent='Demo auto-brake · '+(on?'On':'Off');
+  if(town&&!on)town.assist=false;
+};
+function startTown(){
+  if(!browserMode&&!backendAvailable){feedback.textContent='Wait for the dashboard to connect.';return}
+  if(localScenario){feedback.textContent='Finish the current scenario before starting Demo.';return}
+  trips.delete('TOWN_1_HOST');
+  town={car:parkedCar(),trail:[],lastCars:[],drivers:commuters.map(([,offset,speed])=>({travel:0,speed})),
+    last:performance.now(),saved:{choice,role,latest,localSimulation,localClock,localConfig:{...localConfig}}};
+  document.body.classList.add('driving');
+  moreScenariosOptions.hidden=true;moreScenariosToggle.setAttribute('aria-expanded','false');
+  feedback.textContent='WASD or arrows to drive · Space to brake · R to reset';
+  document.activeElement?.blur();
+  choice=role='';motion=[];
+  localClock=0;localSimulation=createSimulation();
+  demoButton.textContent='Stop Demo';demoButton.setAttribute('aria-pressed','true');
+  setConnection('browser');connectionLabel.textContent='Demo';
+  townTick(0);
+  window.dispatchEvent(new Event('cas-demo-start'));
+  town.timer=setInterval(()=>{
+    if(!town)return;
+    const now=performance.now(),dt=Math.min(.13,(now-town.last)/1000);town.last=now;
+    if(!document.hidden&&!actionMenu.open)townTick(dt);
+  },33);
+}
+function stopTown(){
+  releaseKeys();document.body.classList.remove("driving");
+  clearInterval(town.timer);
+  lastTrip=selectedTrip;
+  byId('save-last').hidden=!lastTrip;
+  ({choice,role,latest,localSimulation,localClock,localConfig}=town.saved);syncProfile();
+  byId('town-gl').hidden=true;road.style.visibility='';
+  town=null;motion=[];feedback.textContent="";demoButton.textContent='Demo';demoButton.setAttribute('aria-pressed','false');
+  setConnection(browserMode?'browser':'connected');update(latest);
+  if(!currentSocket&&!browserMode)initializeConnection();
+  if(browserMode)scheduleBackendProbe();
+}
+demoButton.onclick=()=>town?stopTown():startTown();
+
+
+function miniTown(g,host,w,h){
+  const zoom=Math.min(w,h)/230;
+  g.save();g.translate(w*.5,h*.55);g.scale(zoom,-zoom);
+  g.rotate(Math.PI/2-host.heading_rad);g.translate(-host.x,-host.y);
+  const X=Math.round(host.x/block),Y=Math.round(host.y/block);
+  for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
+    const x=(X+i)*block,y=(Y+j)*block;
+    g.fillStyle='#111a23';g.fillRect(x+5,y+5,70,70);
+    g.fillStyle='#222e39';
+    for(let k=0;k<4;k++)g.fillRect(x+10+31*(k%2),y+10+31*Math.floor(k/2),25,25);
+  }
+  for(let i=-3;i<=3;i++){
+    const x=(X+i)*block,y=(Y+i)*block;
+    line(g,[[x,host.y-270],[x,host.y+270]],'#435364',7);
+    line(g,[[host.x-270,y],[host.x+270,y]],'#435364',7);
+  }
+  if(town.trail.length>1)line(g,town.trail.map(v=>[v.x,v.y]),'#67baff',2.6);
+  g.restore();
+  return zoom;
+}
+// Clip against the camera before projecting ground polygons, including on turns.
+function streets(g,P,host,horizon,w,h){
+  const c=Math.cos(host.heading_rad),s=Math.sin(host.heading_rad);
+  const ground=(x,y)=>[(x-host.x)*s-(y-host.y)*c,(x-host.x)*c+(y-host.y)*s];
+  function poly(vertices,color){
+    const out=[];
+    let a=vertices.at(-1);
+    for(const b of vertices){
+      if((a[1]<-7)!==(b[1]<-7)){
+        const k=(-7-a[1])/(b[1]-a[1]);
+        out.push(P(a[0]+k*(b[0]-a[0]),-7,a[2]+k*(b[2]-a[2])));
+      }
+      if(b[1]>=-7)out.push(P(...b));
+      a=b;
+    }
+    if(out.length>=3)line(g,out,color,1,true);
+  }
+  function rect(x,y,dx,dy,color){
+    poly([[x,y],[x+dx,y],[x+dx,y+dy],[x,y+dy]].map(([a,b])=>[...ground(a,b),0]),color);
+  }
+  g.fillStyle=gradient(g,horizon,h,['#283849','#19232f','#090f18']);g.fillRect(0,horizon,w,h-horizon);
+  const X=Math.floor(host.x/block),Y=Math.floor(host.y/block),houses=[];
+  for(let i=X-2;i<=X+2;i++)for(let j=Y-2;j<=Y+2;j++){
+    const x=i*block,y=j*block;
+    const [side,z]=ground(x+40,y+40);
+    if(z< -63||z>175||Math.abs(side)>z+110)continue;
+    rect(x+curbOffset,y+curbOffset,block-2*curbOffset,block-2*curbOffset,'#647383');
+    rect(x+3.9,y+3.9,72.2,72.2,'#2c3740');
+    rect(x+5.6,y+5.6,68.8,68.8,'#152a29');
+    for(let u=6;u<75;u+=6){
+      rect(x+u,y-.065,2.8,.13,'#8995a0');
+      rect(x-.065,y+u,.13,2.8,'#8995a0');
+    }
+    for(let u=-3.2;u<3.4;u+=.85){
+      for(const sign of [-1,1]){
+        rect(x+u,y+sign*5-.7,.38,1.4,'#a4adb5');
+        rect(x+sign*5-.7,y+u,1.4,.38,'#a4adb5');
+      }
+    }
+    for(let k=0;k<4;k++)for(let m=0;m<4;m++){
+      if(k>0&&k<3&&m>0&&m<3)continue;
+      const a=x+8+k*17,b=y+8+m*17;
+      const [offset,depth]=ground(a+6,b+6);
+      if(depth<0||depth>115||Math.abs(offset)>depth*.98+23)continue;
+      const seed=Math.abs(i*47+j*17+k*7+m*13);
+      houses.push({a,b,depth,seed});
+    }
+  }
+  for(const {a,b,seed} of houses.sort((a,b)=>b.depth-a.depth)){
+    const top=4+seed%4*1.5;
+    const corners=[[a,b],[a+12,b],[a+12,b+12],[a,b+12]].map(([x,y])=>ground(x,y));
+    for(let i=0;i<4;i++){
+      const p=corners[i],q=corners[(i+1)%4];
+      if(p[0]*q[1]-p[1]*q[0]>=0)continue;
+      const at=(t,y)=>[p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1]),y];
+      poly([at(0,0),at(1,0),at(1,top),at(0,top)],i%2?'#233447':'#192639');
+      poly([at(0,top-.18),at(1,top-.18),at(1,top),at(0,top)],'#516178');
+      for(let n=0;n<4;n++){
+        const t=.09+.22*n;
+        poly([at(t,1),at(t+.13,1),at(t+.13,2.5),at(t,2.5)],(seed+n)%3?'#35475a':'#ad9064');
+      }
+    }
+  }
+  g.fillStyle=gradient(g,0,horizon+h*.11,['black','#010308','#0000']);
+  g.fillRect(0,0,w,horizon+h*.11);
+}
+
+
+    const localScenarioDurations = {
+      blind_curve_brake: 10,
+      spoof_attack: 6,
+      traffic_sudden_brake: 4.5,
+      intersection_cross: 4,
+      turn_across_path: 5,
+      do_not_pass: 5,
+      blind_spot_merge: 4.5,
+      wrong_way_driver: 5,
+      stationary_hazard: 5
+    };
+
+    function startBrowserScenario(name) {
+      if (!localScenarioDurations[name]) throw new Error(`Unknown scenario: ${name}`);
+      if (localScenario) throw new Error("A scenario is already running");
+      const startTime = localClock + 0.05;
+      const runId = `${Date.now()}${++localAlertSequence}`;
+      localSimulation.lastBroadcast.clear();
+      localSimulation.received.clear();
+      localScenario = {
+        name,
+        runId,
+        startTime,
+        startedAt: performance.now(),
+        duration: localScenarioDurations[name],
+        spoofInjected: false
+      };
+      const tick = () => {
+        if (!localScenario) return;
+        const activeScenario = localScenario;
+        const elapsed = Math.min(activeScenario.duration, (performance.now() - activeScenario.startedAt) / 1000);
+        const now = activeScenario.startTime + elapsed;
+        const vehicles = localScenarioVehicles(activeScenario.name, elapsed, activeScenario.runId);
+        if (activeScenario.name === "spoof_attack" && !activeScenario.spoofInjected) {
+          localSecurityEvent(vehicles[0].vehicle_id, "GHOST_BRAKER", now);
+          activeScenario.spoofInjected = true;
+        }
+        update(localSnapshot(vehicles, now));
+        if (elapsed >= activeScenario.duration) {
+          localScenario = null;
+          clearInterval(localTicker);
+          localTicker = null;
+        }
+      };
+      tick();
+      localTicker = setInterval(tick, 50);
+    }
+
+    function startBrowserMode() {
+      if(town){browserMode=true;backendAvailable=false;return}
+      if (browserMode) return;
+      browserMode = true;
+      backendAvailable = false;
+      if (currentSocket) {
+        const socket = currentSocket;
+        currentSocket = null;
+        socket.close();
+      }
+      setConnection("browser");
+      if (!localSimulation.latest) {
+        const backendSnapshot = latest.vehicles?.length || latest.total_ticks
+          ? latest
+          : null;
+        const radio = backendSnapshot?.radio || {};
+        const metrics = backendSnapshot?.metrics || {};
+        localClock = Number(backendSnapshot?.timestamp) || 0;
+        localSimulation.totalTicks = Number(backendSnapshot?.total_ticks) || 0;
+        localSimulation.uniqueAlerts = Number(metrics.unique_alerts ?? backendSnapshot?.unique_alerts) || 0;
+        localSimulation.blockedSpoofs = Number(metrics.spoofed_packets_blocked) || 0;
+        localSimulation.packetsSent = Number(radio.packets_sent) || 0;
+        localSimulation.packetsDropped = Number(radio.packets_dropped) || 0;
+        localSimulation.packetsOutOfRange = Number(radio.packets_out_of_range) || 0;
+        localSimulation.channelUtilizationTotal =
+          (Number(backendSnapshot?.average_channel_utilization) || 0) * localSimulation.totalTicks;
+        localSimulation.securityEvents = backendSnapshot?.security_events || [];
+        const initialSnapshot = backendSnapshot
+          ? { ...backendSnapshot, new_alerts: [] }
+          : {
+            timestamp: 0,
+            total_ticks: 0,
+            vehicles: [],
+            alerts: [],
+            active_alerts: [],
+            new_alerts: [],
+            unique_alerts: 0,
+            average_channel_utilization: null,
+            warning_lead_time_seconds: null,
+            radio: { packets_sent: 0, packets_dropped: 0, packets_out_of_range: 0, packet_drop_rate: 0, channel_utilization: 0 },
+            metrics: { active_alerts: 0, unique_alerts: 0, spoofed_packets_blocked: 0 },
+            broadcast_rates_hz: {},
+            security_events: []
+          };
+        localSimulation.latest = initialSnapshot;
+        update(initialSnapshot);
+      }
+      scheduleBackendProbe();
+    }
+
+    function connectBackend() {
+      if (currentSocket || !backendAvailable) return;
+      const protocol = location.protocol === "https:" ? "wss" : "ws";
+      let socket;
+      try {
+        socket = new WebSocket(`${protocol}://${location.host}/ws`);
+      } catch {
+        startBrowserMode();
+        scheduleBackendProbe();
+        return;
+      }
+      currentSocket = socket;
+      const openTimeout = setTimeout(() => {
+        if (socket.readyState !== WebSocket.OPEN) socket.close();
+      }, 5000);
+      socket.onopen = () => {
+        clearTimeout(openTimeout);
+        backendAvailable = true;
+        browserMode = false;
+        setConnection("connected");
+        if (localTicker && !localScenario) {
+          clearInterval(localTicker);
+          localTicker = null;
+        }
+      };
+      socket.onmessage = event => {
+        try { const data=JSON.parse(event.data); if(town) town.saved.latest=data; else update(data); }
+        catch (error) { console.error("Invalid dashboard update", error); }
+      };
+      socket.onclose = () => {
+        clearTimeout(openTimeout);
+        if (currentSocket !== socket) return;
+        currentSocket = null;
+        backendAvailable = false;
+        startBrowserMode();
+        scheduleBackendProbe();
+      };
+      socket.onerror = () => socket.close();
+    }
+
+    function scheduleBackendProbe() {
+      if(location.protocol==="file:") return;
+      if (backendProbeTimer !== null) return;
+      backendProbeTimer = setTimeout(async () => {
+        backendProbeTimer = null;
+        if (!browserMode) return;
+        if (town || localScenario) {
+          scheduleBackendProbe();
+          return;
+        }
+        const config = await probeBackendConfig();
+        if (config) {
+          localConfig = { ...config };syncProfile();
+          backendAvailable = true;
+          connectBackend();
+        } else {
+          scheduleBackendProbe();
+        }
+      }, 5000);
+    }
+
+    async function initializeConnection() {
+      setConnection("connecting");
+      const config = await probeBackendConfig();
+      if (config) {
+        localConfig = { ...config };syncProfile();
+        backendAvailable = true;
+        connectBackend();
+      } else {
+        startBrowserMode();
+      }
+    }
+
+    function injectBrowserSpoof() {
+      if (!localSimulation.latest) startBrowserMode();
+      let snapshot = localSimulation.latest;
+      if (!snapshot.vehicles.length) {
+        snapshot = {
+          ...snapshot,
+          vehicles: [localVehicle("browser", "LOCAL", "HOST", 0, 0, 0, 0)]
+        };
+      }
+      const receiver = ego || snapshot.vehicles.find(vehicle => /_HOST$/.test(vehicle.vehicle_id))
+        || snapshot.vehicles[0];
+      const event = localSecurityEvent(receiver.vehicle_id, "GHOST_BRAKER", localClock);
+      snapshot = {
+        ...snapshot,
+        vehicles: snapshot.vehicles,
+        security_events: localSimulation.securityEvents,
+        metrics: {
+          ...(snapshot.metrics || {}),
+          spoofed_packets_blocked: localSimulation.blockedSpoofs
+        }
+      };
+      localSimulation.latest = snapshot;
+      update(snapshot);
+      return { accepted: false, reason: event.reason, event };
+    }
+
+    const trips=new Map();
+    let selectedTrip=null,lastTrip=null;
+    function alias(v){
+      const id=v.vehicle_id;
+      const number=id.match(/_CAR(\d+)$/);
+      return number?'Car '+number[1]:vehicleMapName(v);
+    }
+    function trackTrip(s){
+      const badge=byId('sensor-badge');
+      badge.hidden=!s.bench;
+      if(s.bench&&!document.body.classList.contains('bench')){
+        document.body.classList.add('bench');
+        moreScenariosOptions.hidden=true;
+        for(const el of document.querySelectorAll('#more-scenarios-toggle,#demo,#demo-brake,#channel,#grip'))el.disabled=true;
+        byId('profile-note').textContent='Read-only bench. Simulation controls disabled.';
+      }
+      if(s.bench)badge.textContent='Bench only · '+s.bench;
+      if(!ego){selectedTrip=null;showTrip();return}
+      const id=ego.vehicle_id,now=Number(s.timestamp)||0;
+      let trip=trips.get(id);
+      if(!trip||now<trip.last){
+        trip={driver:alias(ego),last:now,seconds:0,meters:0,top:0,warnings:0,urgent:0,events:[],active:new Set(),blocked:0};
+        trips.set(id,trip);
+        if(trips.size>60)trips.delete(trips.keys().next().value);
+      }
+      const dt=selectedTrip===trip&&now-trip.last<=1?Math.max(0,now-trip.last):0;
+      selectedTrip=trip;trip.last=now;
+      trip.seconds+=dt;trip.meters+=dt*ego.speed_mps;trip.top=Math.max(trip.top,ego.speed_mps*3.6);
+      const active=new Set();
+      for(const a of s.alerts){
+        const key=a.alert_id+'|'+a.alert_type+'|'+a.severity;
+        active.add(key);
+        if(trip.active.has(key))continue;
+        trip.warnings++;if(a.severity==='critical')trip.urgent++;
+        trip.events.unshift({at:Math.round(trip.seconds),warning:feedMessage(a).join(' · '),car:alias({vehicle_id:a.other_vehicle_id||id})});
+      }
+      trip.active=active;
+      if(s.metrics.spoofed_packets_blocked>trip.blocked){
+        trip.blocked=s.metrics.spoofed_packets_blocked;
+        trip.events.unshift({at:Math.round(trip.seconds),warning:'Unverified message blocked'});
+      }
+      trip.events.length=Math.min(100,trip.events.length);
+      if((byId('trip').open||byId('diagnostics').open)&&performance.now()-(trip.refreshAt||0)>300){trip.refreshAt=performance.now();showTrip()}
+    }
+    function tripSummary(t){
+      return {driver:t.driver,duration_s:Math.round(t.seconds),distance_m:Math.round(t.meters),
+        max_kmh:Math.round(t.top),average_kmh:t.seconds?Math.round(3.6*t.meters/t.seconds):0,
+        warnings:t.warnings,urgent:t.urgent,blocked:t.blocked,history:t.events};
+    }
+    function showTrip(){
+      const t=selectedTrip||lastTrip;
+      byId('trip-stats').textContent=t?[t.driver,Math.round(t.meters)+' m',Math.round(t.seconds)+' s',
+        Math.round(t.top)+' km/h peak',t.warnings+' warnings',t.urgent+' urgent'].join(' · '):'No trip yet';
+      byId('trip-log').textContent=t?.events.map(e=>e.at+'s  '+e.warning).join('\n')||'No warnings';
+      const nearby=ego?(localView.vehicles||[]).filter(v=>v.vehicle_id!==ego.vehicle_id).map(v=>{
+        const {x,z}=relative(v,ego);
+        return {name:alias(v),dist:Math.hypot(x,z),where:(z<0?'Behind':'Ahead')+(Math.abs(x)<1.8?'':x<0?' left':' right')};
+      }).filter(v=>v.dist<=100).sort((a,b)=>a.dist-b.dist):[];
+      byId('nearby').textContent=nearby.slice(0,6).map(v=>v.name+' · '+v.where+' · '+Math.round(v.dist)+' m').join('\n')||'No cars within 100 m';
+      byId('link-detail').textContent=(localView.radio?.obstructed||0)+' obstructed transmissions · '+(localConfig.comm_range_m||300)+' m range · '+Math.round(1000*(localConfig.max_latency_seconds||0))+' ms nominal max delay';
+    }
+    document.getElementById('action-menu').addEventListener('toggle',()=>{if(actionMenu.open){syncProfile();showTrip()}});
+    for(const panel of ['trip','diagnostics'])document.getElementById(panel).addEventListener('toggle',showTrip);
+    document.getElementById('save-trip').onclick=()=>saveTrip(selectedTrip||lastTrip);
+    document.getElementById('save-last').onclick=()=>saveTrip(lastTrip);
+    function saveTrip(trip){
+      if(!trip){feedback.textContent='No trip yet';return}
+      const url=URL.createObjectURL(new Blob([JSON.stringify(tripSummary(trip),null,2)],{type:'application/json'}));
+      const link=document.createElement('a');link.href=url;link.download='CAS-trip.json';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),3000);
+    };
+    async function changeProfile(){
+      const link=byId('channel'),grip=byId('grip');
+      const [gps_error_m,max_latency_seconds,obstruction_loss,comm_range_m,packet_drop_rate]={
+        normal:[0,.05,0,300,.01],urban:[.35,.14,.32,170,.03],weak:[.8,.32,.55,100,.1]
+      }[link.value];
+      const config={gps_error_m,max_latency_seconds,obstruction_loss,comm_range_m,packet_drop_rate,decel_mps2:Number(grip.value)};
+      link.disabled=grip.disabled=true;
+      try{
+        if(backendAvailable&&!town){
+          const res=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(config)});
+          if(!res.ok)throw Error();
+        }
+        Object.assign(localConfig,config);
+        byId('profile-note').textContent=town||!backendAvailable?'Local simulation updated':'Shared simulation updated';
+        showTrip();
+      }catch{byId('profile-note').textContent='Update failed. Check the connection.';syncProfile()}
+      finally{link.disabled=grip.disabled=false}
+    }
+    function syncProfile(){
+      byId('channel').value=localConfig.gps_error_m===.8?'weak':localConfig.gps_error_m===.35?'urban':'normal';
+      byId('grip').value=String(localConfig.decel_mps2??6.5);
+    }
+    document.getElementById('channel').onchange=document.getElementById('grip').onchange=changeProfile;
+
+    function browserReport() {
+      const snapshot = localSimulation.latest || {};
+      const alerts = snapshot.alerts || [];
+      const episodes = new Set(alerts.map(alert =>
+        [alert.vehicle_id, alert.other_vehicle_id].sort().join("|") + `|${alert.alert_type}`
+      ));
+      return {
+        title: "Cassie — Vehicle Safety Assistant Session Report",
+        generated_at: new Date().toISOString(),
+        summary: {
+          total_ticks: localSimulation.totalTicks,
+          active_alerts: alerts.length,
+          active_alert_episodes: episodes.size,
+          unique_alert_episodes: localSimulation.uniqueAlerts,
+          warning_lead_time_seconds: snapshot.warning_lead_time_seconds ?? null,
+          spoofs_blocked: localSimulation.blockedSpoofs,
+          average_radio_channel_utilization: snapshot.average_channel_utilization ?? null
+        },
+        trip:selectedTrip?tripSummary(selectedTrip):null,
+        incidents: localSimulation.incidents,
+        mean_policy_ms:localSimulation.computeMs/Math.max(1,localSimulation.totalTicks),
+        active_alert_details: alerts,
+        recent_security_events: localSimulation.securityEvents.slice(0, 20)
+      };
+    }
+
+    function downloadBrowserReport() {
+      const blob = new Blob([JSON.stringify(browserReport(), null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "cassie-session-report.json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function printBrowserReport() {
+      const report = browserReport();
+      const rows = Object.entries(report.summary).map(([label, value]) =>
+        `<tr><th>${label.replaceAll("_", " ")}</th><td>${String(value ?? "—").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</td></tr>`
+      ).join("");
+      const page = `<!doctype html><meta charset="utf-8"><title>${report.title}</title><style>body{font:16px -apple-system,BlinkMacSystemFont,sans-serif;max-width:760px;margin:48px auto;padding:0 24px;color:#1c1c1e}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px;border-bottom:1px solid #ddd}th{text-transform:capitalize}</style><h1>${report.title}</h1><p>Generated ${report.generated_at}</p><table>${rows}</table>`;
+      const url = URL.createObjectURL(new Blob([page], { type: "text/html" }));
+      window.open(url, "_blank", "noopener");
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+
+    let lastCue='',cueAt=-Infinity,cueContext;
+    document.addEventListener('pointerdown',()=>{
+      if(window.AudioContext){
+        cueContext??=new AudioContext();
+        if(cueContext.state==='suspended')cueContext.resume();
+      }
+    });
+    function announceRisk(owner,a){
+      const level=CassieSafety.rank[a?.severity]||0;
+      if(level<3)return;
+      const key=owner+'|'+a.other_vehicle_id+'|'+level,now=performance.now();
+      if((key===lastCue&&now-cueAt<6000)||(now-cueAt<1200&&level<=Number(lastCue.slice(-1))))return;
+      lastCue=key;cueAt=now;
+      if(cueContext?.state!=='running')return;
+      const t=cueContext.currentTime;
+      for(let i=0;i<(level===4?3:1);i++){
+        const start=t+i*.15,tone=cueContext.createOscillator(),gain=cueContext.createGain();
+        tone.frequency.value=level===4?940:660;
+        gain.gain.setValueAtTime(0,start);
+        gain.gain.linearRampToValueAtTime(.07,start+.008);
+        gain.gain.linearRampToValueAtTime(0,start+.115);
+        tone.connect(gain).connect(cueContext.destination);tone.start(start);tone.stop(start+.12);
+      }
+    }
+    function update(snapshot) {
+      latest = { ...latest, ...snapshot };
+      if(!town&&!browserMode&&snapshot.profile){
+        Object.assign(localConfig,snapshot.profile);
+        if(!actionMenu.open)syncProfile();
+      }
+      const data = perspective(latest);
+      trackTrip(data);
+
+      const vehicles = data.vehicles || [];
+      const alerts = data.alerts || [];
+      const securityEvents = data.security_events || [];
+      const loss = (Number(data.radio?.packet_drop_rate) || 0) * 100;
+      bumpCounter("vehicle-count", vehicles.length, String(vehicles.length));
+      const alertCount = Number(data.metrics?.active_alerts ?? alerts.length);
+      bumpCounter("alert-count", alertCount, String(alertCount));
+      bumpCounter("drop-rate", loss.toFixed(1), `${loss.toFixed(1)}%`);
+      const blocked = Number(data.metrics?.spoofed_packets_blocked) || 0;
+      bumpCounter("spoofs", blocked, String(blocked));
+      renderFeed(ego?.vehicle_id||choice||'HOST',alerts,securityEvents);
+      const peers=data.reporting_peers?.[ego?.vehicle_id]??0;
+      const health=document.getElementById('peer-status');
+      health.textContent=!ego?'':!peers?'No V2V data':loss>25?'High loss':'';
+      document.getElementById('radio-health').textContent=
+        (loss>25?'High packet loss':!peers?'No connected peers':peers+' reporting peers')+
+        ' · '+loss.toFixed(1)+'% lost. Only reporting vehicles are covered.';
+      document.getElementById('security-log').textContent=securityEvents.slice(0,4)
+        .map(e=>e.vehicle_id+' · '+readableLabel(e.reason)).join('\n')||'No security events';
+      announceRisk(feedOwner,alerts[0]);
+      window.dispatchEvent(new Event('cas-frame'));
+    }
+
+    let feedExpiry;
+    function renderFeed(owner,alerts,events){
+      clearTimeout(feedExpiry);
+      const feed=byId('alerts'), items=[], activeKeys=new Set(), entries=new Map();
+      if(feedOwner!==owner){
+        feedOwner=owner;previousEntries.clear();recentEntries=[];
+      }
+      for(const a of alerts){
+        const key=JSON.stringify([a.alert_type,a.vehicle_id,a.other_vehicle_id]);
+        if(!entries.has(key))entries.set(key,a);
+      }
+      // Match the map's lifetime and coalesce repeated rejections into one card.
+      let remaining=0;
+      for(const e of events){
+        if(e.accepted!==false||e.receiver_id!==owner)continue;
+        const seen=spoofGhostSeenAt.get(securityEventKey(e));
+        if(seen!=null)remaining=Math.max(remaining,seen+spoofGhostLifetimeMs-Date.now());
+      }
+      if(remaining>0){
+        entries.set('security',{alert_type:'SPOOF_BLOCKED',severity:'security'});
+        feedExpiry=setTimeout(()=>renderFeed(owner,alerts,events),remaining);
+      }
+      for(const key of entries.keys())if(!previousEntries.has(key))recentEntries.unshift(key);
+      previousEntries=new Set(entries.keys());
+      recentEntries=recentEntries.filter(k=>entries.has(k));
+      const priority=k=>CassieSafety.rank[entries.get(k).severity]||0;
+      recentEntries.sort((a,b)=>priority(b)-priority(a));
+      for(const key of recentEntries.slice(0,4)){
+        const a=entries.get(key);
+        activeKeys.add(key);
+        const symbol=a.severity==='security'?'✓':a.severity==='low'?'i':'!';
+        items.push(feedItem(key,'feed-symbol '+a.severity,symbol,...feedMessage(a)));
+      }
+      for (const [key, item] of feedNodes) {
+        if (!activeKeys.has(key)) {
+          item.remove();
+          feedNodes.delete(key);
+        }
+      }
+      items.forEach((item,index)=>{
+        if(feed.children[index]!==item)feed.insertBefore(item,feed.children[index]||null);
+      });
+    }
+
+    function setConnection(state) {
+      if(town){connectionLabel.textContent="Demo";return}
+      connection.classList.toggle("connected", state === "connected" || state === "browser");
+      connection.classList.toggle("disconnected", state === "disconnected");
+      connectionLabel.textContent = state === "connected"
+        ? "Live"
+        : state === "browser"
+          ? "Browser"
+          : state === "disconnected"
+            ? "Reconnecting"
+            : "Connecting";
+    }
+
+    const actionMenu = document.getElementById("action-menu");
+    actionMenu.addEventListener("click", event => {
+      if (event.target.closest("[data-scenario], #spoof, #demo, #export-report, #print-report")) {
+        actionMenu.open = false;
+      }
+    });
+    const moreScenariosToggle = document.getElementById("more-scenarios-toggle");
+    const moreScenariosOptions = document.getElementById("more-scenarios-options");
+    moreScenariosToggle.addEventListener("click", () => {
+      const opening = moreScenariosToggle.getAttribute("aria-expanded") !== "true";
+      moreScenariosToggle.setAttribute("aria-expanded", String(opening));
+      moreScenariosOptions.hidden = !opening;
+    });
+    actionMenu.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        actionMenu.open = false;
+        actionMenu.querySelector("summary").focus();
+      }
+    });
+    document.addEventListener("click", event => {
+      if (!actionMenu.contains(event.target)) actionMenu.open = false;
+    });
+
+    document.getElementById("spoof").addEventListener("click", async () => {
+      if(choice && !ego){feedback.textContent="Selected vehicle is unavailable.";return;} feedback.textContent = "Sending test packet…";
+      try {
+        if (town || (browserMode && !backendAvailable)) {
+          const result = injectBrowserSpoof();
+          feedback.textContent = `Test spoof blocked · ${result.reason}`;
+          return;
+        }
+        const response = await fetch("/api/inject-spoof", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({receiver_id: ego?.vehicle_id || "HOST"})
+        });
+        let result;
+        try {
+          result = await response.json();
+        } catch {
+          throw new Error(`Backend returned an unreadable response (${response.status})`);
+        }
+        if (!response.ok) throw new Error(result.detail || `Request failed (${response.status})`);
+        feedback.textContent = `Test spoof ${result.accepted ? "accepted" : "blocked"} · ${result.reason}`;
+      } catch (error) {
+        if (!backendAvailable || error instanceof TypeError) {
+          startBrowserMode();
+          const result = injectBrowserSpoof();
+          feedback.textContent = `Test spoof blocked · ${result.reason}`;
+        } else {
+          feedback.textContent = `Spoof test failed · ${error.message}`;
+        }
+      }
+    });
+
+    document.querySelectorAll("[data-scenario]").forEach(button => {
+      button.addEventListener("click", async () => {
+        if(town)return;
+        feedback.textContent = "Starting scenario…";
+        try {
+          if (browserMode && !backendAvailable) {
+            startBrowserScenario(button.dataset.scenario);
+            feedback.textContent = `Running ${button.dataset.scenario.replaceAll("_", " ")} in browser…`;
+            return;
+          }
+          const response = await fetch(`/api/scenario/${button.dataset.scenario}`, { method: "POST" });
+          let result;
+          try {
+            result = await response.json();
+          } catch {
+            throw new Error(`Backend returned an unreadable response (${response.status})`);
+          }
+          if (!response.ok) throw new Error(result.detail || `Request failed (${response.status})`);
+          feedback.textContent = `Running ${result.scenario.replaceAll("_", " ")}…`;
+        } catch (error) {
+          if (!backendAvailable || error instanceof TypeError) {
+            try {
+              startBrowserMode();
+              startBrowserScenario(button.dataset.scenario);
+              feedback.textContent = `Running ${button.dataset.scenario.replaceAll("_", " ")} in browser…`;
+            } catch (localError) {
+              feedback.textContent = `Scenario failed · ${localError.message}`;
+            }
+          } else {
+            feedback.textContent = `Scenario failed · ${error.message}`;
+          }
+        }
+      });
+    });
+
+    document.getElementById("export-report").addEventListener("click", event => {
+      if (!town && (!browserMode || backendAvailable)) return;
+      event.preventDefault();
+      downloadBrowserReport();
+    });
+
+    document.getElementById("print-report").addEventListener("click", event => {
+      if (!town && (!browserMode || backendAvailable)) return;
+      event.preventDefault();
+      printBrowserReport();
+    });
+
+    // This layer reads snapshots only. Never filter the state used by the engine or reports.
+const byId=id=>document.getElementById(id);
+const picker=byId('vehicle'), road=byId('road'), radar=byId('radar');
+let choice=new URLSearchParams(location.search).get('vehicle_id')||'';
+let role=new URLSearchParams(location.search).get('role')||'';
+function roleFor(v){
+ const run=scenarioForVehicleId(v.vehicle_id);
+ return run?v.vehicle_id.slice(run.key.length+1):'';
+}
+let ego=null,localView={},listKey='',motion=[],start=0,duration=50,lastFrame=0;
+const blockedByDriver=new Map(), observed=new Set();
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const isHost=v=>/(^|_)HOST$/i.test(v.vehicle_id);
+function perspective(s){
+  const cars=s.vehicles||[], previous=ego;
+  if(role)choice=cars.find(v=>roleFor(v)===role)?.vehicle_id||role;
+  const ids=cars.map(v=>v.vehicle_id);
+  const key=JSON.stringify([choice,...ids]);
+  if(key!==listKey){
+    listKey=key;
+    picker.replaceChildren(new Option('Automatic · Host',''));
+    for(const v of cars)picker.add(new Option(scenarioForVehicleId(v.vehicle_id)?vehicleMapName(v):v.vehicle_id,v.vehicle_id));
+    if(choice&&!ids.includes(choice))picker.add(new Option(choice+' · waiting',choice));
+    picker.value=choice;
+  }
+  ego=choice?cars.find(v=>v.vehicle_id===choice):cars.find(isHost)||cars.find(v=>v.vehicle_id===previous?.vehicle_id)||cars[0];
+  const id=ego?.vehicle_id||choice||'HOST';
+  for(const e of s.security_events||[]){
+    const k=securityEventKey(e);
+    if(!e.accepted&&!observed.has(k)){
+      observed.add(k);
+      if(observed.size>5000)observed.delete(observed.values().next().value);
+      blockedByDriver.set(e.receiver_id,1+(blockedByDriver.get(e.receiver_id)||0));
+    }
+  }
+  const mine=a=>a.vehicle_id===id;
+  const alerts=(s.alerts||s.active_alerts||[]).filter(mine).map(a=>{
+    // Both the feed and Cassie use the same host-relative direction.
+    const r=a.risk;
+    if(a.alert_type!=='BLIND_SPOT_LANE_CHANGE'||!r?.lateral_m)return a;
+    return {...a,risk:{...r,side:r.lateral_m>0?'Left':'Right'}};
+  });
+  const events=(s.security_events||[]).filter(e=>e.receiver_id===id);
+  for(const e of events)if(!e.accepted&&!spoofGhostSeenAt.has(securityEventKey(e)))spoofGhostSeenAt.set(securityEventKey(e),Date.now());
+  localView={...s,alerts,active_alerts:alerts,security_events:events,
+    metrics:{...s.metrics,active_alerts:alerts.length,spoofed_packets_blocked:blockedByDriver.get(id)||0}};
+  byId('speed').textContent=ego?Math.round(ego.speed_mps*3.6):'—';
+  byId('driver').textContent=town?((town.car.v<-.01?'R':town.car.v>.01?'D':'N')+' · '+(town.assist?'Auto-braking':town.car.braking?'Braking':'Free drive')):ego?(scenarioForVehicleId(id)?.label?vehicleMapName(ego)+' · '+scenarioForVehicleId(id).label:id):choice?'Waiting for '+choice:'Select a scenario from ☰';
+  for(const key of spoofGhostSeenAt.keys())if(!events.some(e=>securityEventKey(e)===key))spoofGhostSeenAt.delete(key);
+  const now=performance.now(), old=new Map(motion.map(m=>[m.to.vehicle_id,at(m,now)]));
+  duration=Math.min(140,Math.max(16,now-start)); start=now;
+  motion=cars.map(to=>({to,from:old.get(to.vehicle_id)||to}));
+  return localView;
+}
+function at(m,t){
+  const a=m.from,b=m.to,f=reduced.matches?1:Math.min(1,(t-start)/duration),r=b.heading_rad-a.heading_rad;
+  return {...b,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,heading_rad:a.heading_rad+Math.atan2(Math.sin(r),Math.cos(r))*f};
+}
+function relative(v,h){
+  const c=Math.cos(h.heading_rad),s=Math.sin(h.heading_rad),dx=v.x-h.x,dy=v.y-h.y;
+  const x=dx*s-dy*c;
+  return {x,z:dx*c+dy*s,yaw:h.heading_rad-v.heading_rad};
+}
+// The adjacent driver sees the same road from the right lane.
+function roadCentre(host){
+  return /^(BLIND_SPOT_MERGE_[^_]+_BLIND_SPOT|TRAFFIC_SUDDEN_BRAKE_[^_]+_ADJACENT)$/.test(host.vehicle_id)?-1.85:1.85;
+}
+picker.onchange=()=>{
+  choice=picker.value;
+  role=roleFor(latest.vehicles.find(v=>v.vehicle_id===choice)||{vehicle_id:''});
+  if(town){role='';actionMenu.open=false;update(latest);return}
+  const u=new URL(location.href);
+  if(role)u.searchParams.set('role',role);else u.searchParams.delete('role');
+  if(choice&&!role)u.searchParams.set('vehicle_id',choice);else u.searchParams.delete('vehicle_id');
+  try{history.replaceState(null,'',u)}catch{}
+  actionMenu.open=false;update(latest);
+};
+function surface(el){
+  const w=el.clientWidth,h=el.clientHeight,d=Math.min(devicePixelRatio||1,2);
+  if(el.width!==Math.round(w*d)||el.height!==Math.round(h*d)){el.width=Math.round(w*d);el.height=Math.round(h*d)}
+  const g=el.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return {g,w,h};
+}
+function line(g,p,color,width=1,fill=false){
+  if(!p.length)return;
+  g.beginPath();for(const [x,y] of p)g.lineTo(x,y);
+  if(fill){g.fillStyle=color;g.fill()}else{g.strokeStyle=color;g.lineWidth=width;g.stroke()}
+}
+function gradient(g,y1,y2,colors){
+  const l=g.createLinearGradient(0,y1,0,y2);colors.forEach((c,i)=>l.addColorStop(i/(colors.length-1),c));return l;
+}
+// Project a faceted vehicle with a tapered roof and glazed cabin into the road camera.
+function car(g,P,v,own,ghost){
+  const {x,z,yaw}=v,c=Math.cos(yaw),s=Math.sin(yaw);
+  const point=(a,b,h)=>{
+    a*=(v.width_m??1.94)/1.94;b*=(v.length_m??4.44)/4.44;
+    return P(x+a*c+b*s,z+b*c-a*s,h);
+  };
+  const ring=(w,l,h,r,shift=0)=>[[-w+r,-l],[w-r,-l],[w,-l+r],[w,l-r],[w-r,l],[-w+r,l],[-w,l-r],[-w,-l+r]].map(([a,b])=>point(a,b+shift,h));
+  const [cx,cy]=point(0,-2.25,0),size=Math.abs(P(x+1,z,0)[0]-P(x,z,0)[0]);
+  const outline=(p,col,width=1)=>line(g,[...p,p[0]],col,width);
+  const paint=(p,col)=>line(g,p,col,1,true);
+  g.save();g.lineJoin='round';
+  if(ghost){g.globalAlpha=.65;g.setLineDash([4,3])}
+  g.shadowColor=v.braking?'#f00029':'#6bafff';g.shadowBlur=size*.23;
+  paint(ring(.99,2.13,.025,.43),'#05090f');g.shadowBlur=0;
+  const wheels=ring(.98,2.08,.09,.24);
+  paint(wheels,'#030509');
+  for(const a of [-1,1])for(const b of [-1,1]){
+    const q=point(a*.85,b*1.54,.26);
+    g.fillStyle='#040509';g.beginPath();g.ellipse(q[0],q[1],size*.15,size*.31,0,0,Math.PI*2);g.fill();
+  }
+  const sections=[ring(.96,2.22,.2,.18),ring(1.02,2.3,.52,.19),ring(.99,2.25,.88,.21),ring(.92,2.03,1.02,.24),ring(.76,.97,1.49,.27,.04),ring(.69,.88,1.55,.28,.04)];
+  const colors=own?['#354155','#192537','#566a82','#0a1019','#63778b']:['#485567','#304a64','#93aec6','#141e2b','#8babc7'];
+  const faces=[];
+  sections.slice(1).forEach((b,j)=>{
+    const a=sections[j];
+    for(let i=0;i<8;i++){
+      const k=(i+1)%8,p=[a[i],a[k],b[k],b[i]];
+      const depth=(a[i][1]+a[k][1])/2;
+      faces.push({p,depth,j,i});
+    }
+  });
+  for(const {p,j,i} of faces.sort((a,b)=>a.depth-b.depth)){
+    const tone=ghost?'#772735':colors[j];
+    paint(p,gradient(g,p[2][1],p[0][1],[i%2?'#8b9aae':tone,tone,j===3?'#172533':'#0a1019']));
+  }
+  const roof=sections[5];paint(roof,gradient(g,point(0,1,1.59)[1],point(0,-1,1.59)[1],['#92a4b7','#495c73','#172233']));
+  outline(roof,'#a7c2de99');outline(sections[4],'#9cb5ca66');
+  const end=c>0?-1:1;
+  const rear=(a,h)=>point(a,end*2.31,h);
+  const strip=(a,b,h,col,w)=>line(g,[rear(a,h),rear(b,h)],col,w);
+  if(Math.abs(c)>.45){
+    strip(-.77,.77,.83,'#020409',size*.13);
+    const lamp=ghost?'#ff5471':c<0?'#e2f6ff':v.braking?'#ff181e':'#da3545';
+    g.shadowColor=lamp;g.shadowBlur=v.braking?size*.32:size*.08;
+    for(const k of [-1,1]){
+      line(g,[rear(k*.8,.9),rear(k*.72,.83),rear(k*.39,.83)],lamp,Math.max(1.5,size*.045));
+      strip(k*.77,k*.58,.86,'#ffe8de',size*.015);
+    }
+    if(c>0)strip(-.39,.39,.83,lamp,size*.015);
+    g.shadowBlur=0;
+    strip(-.56,.56,.31,'#05070b',size*.08);
+    strip(-.18,.18,.56,'#080f17',size*.13);
+    strip(-.12,.12,.56,'#a6b5c9',size*.02);
+    strip(-.65,.65,.23,'#77879a',size*.015);
+    if(c>0){
+      const glass=[point(-.61,-.95,1.49),point(.61,-.95,1.49),point(.82,-1.94,1.07),point(.69,-1.98,1.06),point(-.69,-1.98,1.06),point(-.82,-1.94,1.07)];
+      paint(glass,gradient(g,glass[0][1],glass[3][1],['#28374b','#0d1520','#101b29']));
+      outline(glass,'#7593b77a',.9);
+      line(g,[rear(-.77,.99),rear(0,.94),rear(.77,.99)],'#91aac799',1);
+      for(const k of [-1,1]){
+        line(g,[rear(k*.9,.44),rear(k*.78,.38),rear(k*.65,.38)],'#9c2532',size*.033);
+        line(g,[point(k*.86,.54,1),point(k*1.12,.52,1.15)],'#577089',size*.085);
+      }
+    }
+  }
+  if(ghost){outline(sections[2],'#ff7381',2);g.setLineDash([]);g.fillStyle='#ff98a0';g.textAlign='center';g.font='600 12px Segoe UI';g.fillText('Spoof blocked',cx,point(0,1,1.6)[1]-10)}
+  g.restore();
+}
+
+function intersection(traffic){
+  const v=traffic.find(v=>!v.ghost&&Math.abs(Math.sin(v.yaw))>.65);
+  // The crossing vehicle also drives left of its road centre.
+  return v?v.z-v.x/Math.tan(v.yaw)-1.85*Math.sign(Math.sin(v.yaw)):null;
+}
+function minimap(traffic,phase,host){
+  const {g,w,h:height}=surface(radar);
+  const scale=town?miniTown(g,host,w,height):Math.min(w/37,height/46);
+  g.save();g.translate(w*.5,height*(town?.55:.58));g.scale(scale,-scale);
+  if(!town){
+  const junction=intersection(traffic),middle=roadCentre(host);
+  // A projected reference grid, not a geographic route.
+  for(let i=-6;i<=6;i++){
+    const pos=7*i-phase%7;
+    line(g,[[-36,pos],[36,pos]],'#4a566642',.13);
+    line(g,[[7*i,-34],[7*i,34]],'#4a566642',.13);
+  }
+  // Outline the union before filling it so the kerbs stop at the corner.
+  for(const [width,color] of [[7.7,'#56616e'],[7.35,'#10141a']]){
+    line(g,[[middle,-90],[middle,90]],color,width);
+    if(junction!==null)line(g,[[-90,junction],[90,junction]],color,width);
+  }
+  g.setLineDash([1.8,2]);
+  const dash=(a,b)=>line(g,[a,b],'#8899b0',.14);
+  if(junction!==null){
+    dash([1.85,-90],[1.85,junction-4]);dash([1.85,junction+4],[1.85,90]);
+    dash([-90,junction],[-2.2,junction]);dash([5.9,junction],[90,junction]);
+  }else dash([middle,-90],[middle,90]);
+  g.setLineDash([]);
+  g.shadowBlur=8;g.shadowColor='#4ca4ff';
+  line(g,[[0,0],[0,52]],gradient(g,0,52,['#c2e3ff','#559fee','#173159']),.58);
+  g.shadowBlur=0;
+  }
+  for(const v of [...traffic,{x:0,z:0,yaw:0,own:true}]){
+    const danger=!v.ghost&&!v.own&&localView.alerts?.find(a=>a.other_vehicle_id===v.vehicle_id);
+    if(danger){
+      g.save();g.strokeStyle=danger.severity==='critical'?'#ff545b':'#ffb557';g.lineWidth=2/scale;
+      const radius=Math.min(1,w*.34/(scale*Math.max(1,Math.abs(v.x))),height*.32/(scale*Math.max(1,Math.abs(v.z))));
+      const x=v.x*radius,z=v.z*radius;
+      g.beginPath();g.arc(x,z,Math.max(3,9/scale),0,2*Math.PI);g.stroke();
+      if(radius<1){g.translate(x,z);g.rotate(Math.atan2(v.z,v.x));line(g,[[-1,-1],[1,0],[-1,1]],g.strokeStyle,2/scale)}
+      g.restore();
+    }
+    // Keep vehicles in the same metre-based projection as the road. Canvas clips off-screen traffic.
+    g.save();g.translate(v.x,v.z);g.rotate(-v.yaw);if(town){const size=Math.max(1.85,5/scale);g.scale(size,size)}
+    g.fillStyle=v.ghost?'#ff5a7b':v.braking?'#ff453a':v.own?'#91caff':'#567da2';
+    g.beginPath();g.roundRect(-1.1,-2.3,2.2,4.6,.7);g.fill();
+    g.fillStyle='#0d1824';g.fillRect(-.85,-1.6,1.7,2.8);
+    g.fillStyle='#fff';g.fillRect(-.76,1.5,1.52,.35);g.restore()
+  }
+  g.restore();
+}
+// Demo renderer. XY metres, Z up, local +X forward. No writes to simulation state.
+function createTownRenderer(canvas){
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+  if(!gl)return null;
+  const {sin,cos,PI,abs,min,max,pow}=Math;
+  const header=`#version 300 es
+precision highp float;
+uniform vec3 eye;
+uniform vec2 forward;
+uniform vec2 size;
+uniform float focal, pitch, flip;
+// Low evening sun, elevation 14 degrees.
+const vec3 sun=vec3(.89645,-.37131,.241922);
+uniform vec3 shadowCenter;
+vec3 sunClip(vec3 w){
+  vec3 side=vec3(.382683,.92388,0.);
+  vec3 p=w-shadowCenter;
+  return vec3(dot(p,side)/53.,dot(p,cross(sun,side))/35.,-dot(p,sun)/115.);
+}
+vec3 project(vec3 w){
+  vec3 d=w-eye;
+  float a=dot(d.xy,forward),c=cos(pitch),s=sin(pitch);
+  return vec3(dot(d.xy,vec2(forward.y,-forward.x)),d.z*c+a*s,a*c-d.z*s);
+}
+vec4 clip(vec3 p){return vec4(2.*focal*p.xy*vec2(size.y/size.x,1.),p.z*1.002-.2,p.z);}
+`;
+  const light=`
+uniform highp sampler2DShadow shadowMap;
+uniform sampler2D noiseTex,normalMap;
+const vec3 gold=vec3(1.,.615,.328);
+float visibility(vec3 q){
+  if(any(greaterThan(abs(q.xy-.5),vec2(.499))))return 1.;
+  return texture(shadowMap,q);
+}
+float shade(vec3 pos,vec3 n){
+  if(flip<0.)return .72;
+  vec3 q=sunClip(pos+n*.047+sun*.045)*.5+.5;
+  vec2 a=vec2(.00123,.00052),b=vec2(-a.y,a.x);
+  float f=visibility(q)*2.;
+  f+=visibility(q+vec3(a,0.))+visibility(q-vec3(a,0.));
+  f+=visibility(q+vec3(b,0.))+visibility(q-vec3(b,0.));
+  return mix(f/6.,1.,smoothstep(.42,.5,max(abs(q.x-.5),abs(q.y-.5))));
+}
+vec2 warp(vec2 p){
+  return p+1.75*(texture(noiseTex,p*.0087).rg-.5)+.19*(texture(noiseTex,p*.059).gb-.5);
+}
+float pattern(vec2 p){
+  return .62*texture(noiseTex,p*.013).r+.38*texture(noiseTex,mat2(.049,.023,-.023,.049)*p).g;
+}
+float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+vec3 sky(vec3 d){
+  float h=max(0.,d.z);
+  vec3 col=mix(vec3(.041,.072,.135),vec3(.002,.006,.024),smoothstep(0.,.44,h));
+  float p=max(0.,dot(d,sun));
+  return col+vec3(1.,.48,.19)*(.041*pow(p,8.)+.057*pow(p,90.)+.12*smoothstep(.998,.99997,p));
+}
+vec3 haze(vec3 c,vec3 pos){
+  vec3 start=vec3(eye.xy,eye.z*flip),ray=pos-start;
+  float dist=length(ray);
+  if(dist<2.)return c;
+  if(flip<0.)return mix(c,vec3(.034,.057,.10),smoothstep(6.,90.,dist));
+  float phase=pow(max(0.,dot(ray/dist,sun)),8.);
+  float jitter=.46+.08*hash(floor(gl_FragCoord.xy));
+  float air=0.,lit=0.;
+  for(int i=0;i<3;i++){
+    vec3 p=start+ray*((float(i)+jitter)/3.);
+    float rho=.005+.016*exp(-max(0.,p.z)*.32);
+    air+=rho;
+    lit+=rho*(flip<0.?1.:visibility(sunClip(p)*.5+.5));
+  }
+  vec3 scatter=vec3(.032,.056,.102)+gold*(.009+phase*.042)*lit/air;
+  return mix(c,scatter,1.-exp(-dist*air/3.));
+}
+vec4 encode(vec3 c){return vec4(sqrt(clamp(c*.0625,0.,1.)),0.);}
+vec3 decode(vec3 rgb){return 16.*rgb*rgb;}
+`;
+  const full=`out vec2 uv;
+void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0.,1.);}`;
+  const vert=`
+layout(location=0)in vec3 position;
+layout(location=1)in vec3 normal;
+layout(location=2)in float material;
+uniform vec3 origin,scale;
+uniform vec2 heading;
+out vec3 world,N,local;
+flat out int mat;
+void main(){
+  mat=int(material+.5);
+  mat2 R=mat2(heading.x,heading.y,-heading.y,heading.x);
+  local=position;
+  vec3 v=position*scale;
+  world=origin+vec3(R*v.xy,v.z);
+  N=vec3(R*normal.xy,normal.z);
+  gl_Position=flip==0.?vec4(sunClip(world),1.):clip(project(vec3(world.xy,world.z*flip)));
+}`;
+  const flow=`
+uniform vec4 lastCamera;
+uniform float exposure;
+layout(location=0) out vec4 color;
+layout(location=1) out vec4 velocity;
+vec4 motionAt(vec3 prev,float id,float currentDepth){
+  vec2 d=prev.xy-lastCamera.xy,dir=lastCamera.zw;
+  float a=dot(d,dir),z=prev.z-eye.z;
+  float depth=a*cos(pitch)-z*sin(pitch);
+  vec2 old=.5*size+focal*size.y*vec2(dot(d,vec2(dir.y,-dir.x)),z*cos(pitch)+a*sin(pitch))/max(.1,depth);
+  vec2 move=(gl_FragCoord.xy-old)*exposure;
+  if(depth<.1||id==1.)move=vec2(0.);
+  move*=min(1.,min(15.,size.y*.017)/max(.01,length(move)));
+  return vec4((128.+8.*move)/255.,log2(1.+currentDepth)/8.,id/255.);
+}`;
+  const meshFrag=flow+`
+uniform vec4 lastCar;
+uniform vec3 scale;
+uniform float objectId;
+in vec3 world,N,local;
+flat in int mat;
+uniform vec3 paint;
+uniform float brake,clock;
+void main(){
+  vec3 prev=world;
+  if(mat<20){
+    vec2 dir=lastCar.zw;
+    prev.xy=lastCar.xy+mat2(dir,vec2(-dir.y,dir.x))*(local.xy*scale.xy);
+  }
+  velocity=motionAt(prev,objectId,1./gl_FragCoord.w);
+  vec3 n=normalize(N),v=normalize(vec3(eye.xy,eye.z*flip)-world);
+  float distanceToEye=length(eye.xy-world.xy);
+  vec3 c;
+  vec2 surface=mat>=20&&abs(n.z)>.5?world.xy:mat>=20?vec2(abs(n.x)>.5?world.y:world.x,world.z):vec2(local.x+.61*local.y,local.z);
+  vec2 st=warp(surface);
+  float variation=pattern(st)-.5;
+  float grain=texture(noiseTex,surface*.68).r-.5;
+  if(mat==20||mat==24){
+    vec3 bump=texture(normalMap,st*.137).rgb*2.-1.;
+    vec3 axis=abs(n.x)>.5?vec3(0,1,0):vec3(1,0,0);
+    n=normalize(n+.27*(axis*bump.x+cross(n,axis)*bump.y));
+  }
+  float sunlight=dot(n,sun)>0.?shade(world,normalize(N)):0.;
+  float lam=max(0.,dot(n,sun))*sunlight;
+  if(mat>=20){
+    if(distanceToEye<4.2)discard;
+    float h=world.z;
+    if(mat==20){
+      float axis=abs(n.x)>.5?world.y:world.x;
+      vec2 q=vec2(axis/2.65,(h-.18)/3.08);
+      vec2 f=fract(q);
+      float seed=hash(floor(world.xy/16.));
+      vec3 wall=mix(vec3(.10,.145,.205),vec3(.32,.30,.275),seed);
+      float trim=step(.94,f.y);
+      float ao=smoothstep(0.,2.3,h)*.48+.52;
+      c=wall*(vec3(.074,.112,.18)+gold*.18*lam)*ao*(1.-.55*trim);
+      if(abs(N.z)<.1&&f.x>.13&&f.x<.87&&f.y>.19&&f.y<.79){
+        float lit=hash(floor(q)+floor((world.x+world.y-axis)*3.));
+        c=lit>.69?vec3(.61,.287,.102)*(.68+lit*.36):vec3(.009,.026,.056)*(.45+f.y);
+        c*=.62+.38*smoothstep(.19,.23,f.y);
+        if(abs(f.x-.5)<.012||f.y>.75)c*=.32;
+      }
+    }else if(mat==21)c=vec3(.075,.102,.142)*(.19+.22*lam);
+    else if(mat==22)c=vec3(3.7,2.35,1.24);
+    else if(mat==23)c=vec3(.04,.093,.079)*(.19+lam*.27)*(.9+.2*hash(floor(world.xy*8.)));
+    else c=vec3(.26,.29,.32)*(.107+.19*lam);
+  }else{
+    vec3 refl=reflect(-v,n);
+    float facing=clamp(dot(n,v),0.,1.);
+    float fresnel=.045+.955*pow(1.-facing,5.);
+    vec3 env=sky(refl);
+    float stripe=smoothstep(.015,.04,refl.z)*(1.-smoothstep(.06,.13,refl.z));
+    env+=vec3(.18,.31,.52)*stripe;
+    env*=mix(.16,1.,smoothstep(-.23,.02,refl.z));
+    float ao=.33+.67*smoothstep(.1,.9,local.z);
+    c=paint*(vec3(.107,.17,.30)+gold*.31*lam+.095*max(n.z,0.))*ao;
+    if(mat==1){
+      float h=local.z-.88;
+      float lateral=abs(local.y);
+      float pillar=abs(local.x+.18-h*.13);
+      bool rear=local.x<-.57-h*.48;
+      bool corner=rear?lateral>.713-.32*h&&local.x<-.98+.7*h:lateral>.72-.27*h&&local.x>1.04-1.56*h;
+      if(!corner){
+        c=vec3(.005,.012,.023)+env*(.072+.37*fresnel);
+        if(lateral>.64&&pillar<.046)c*=.28;
+        if(lateral>.695&&abs(local.x+.92-.62*h)<.017)c*=.4;
+        if(h<.02||h>.414)c=vec3(.115,.145,.198)+env*.28;
+      }
+    }
+    if(mat==0&&abs(local.y)>.891&&local.z>.255&&local.z<.88){
+      float seam=min(abs(local.x+.18),min(abs(local.x-.924),abs(local.x+.916+.37*(local.z-.26))));
+      c*=.48+.52*smoothstep(.002,.011,seam);
+    }
+    if(mat==2)c=vec3(.008,.011,.017)*(.8+lam);
+    if(mat==3)c=vec3(.21,.24,.29)*(.18+.64*lam)+env*.31;
+    if(mat==4)c=vec3(1.55,.009,.004)*(1.+brake*1.5);
+    if(mat==5)c=vec3(2.1,2.85,3.65);
+    if(mat==6)c=vec3(.012,.014,.019)*(.63+lam);
+    if(mat==7)c=vec3(.5,.58,.64)*(.67+lam);
+    if(mat<=1){
+      // GGX clear lacquer, Smith visibility and Schlick Fresnel.
+      vec3 h=normalize(sun+v);
+      float nh=max(dot(n,h),0.),vh=max(dot(v,h),0.);
+      float nl=max(dot(n,sun),.0001),nv=max(facing,.001);
+      float r=.19+.036*variation;
+      float a2=r*r*r*r,k=r*r*.5;
+      float d=nh*nh*(a2-1.)+1.;
+      float D=a2/(3.14159*d*d);
+      float G=nv*nl/((nv*(1.-k)+k)*(nl*(1.-k)+k));
+      float F=.04+.96*pow(1.-vh,5.);
+      vec3 coat=gold*(D*G*F*lam/(4.*nl*nv))*2.7;
+      c=c*(1.-fresnel)+env*(fresnel+.095)+coat;
+      c+=vec3(.08,.125,.19)*pow(1.-facing,3.);
+    }
+  }
+  c*=1.+(mat>=20?.38:.07)*variation+.046*grain;
+  if(mat==8){
+    float u=clamp((-local.x-2.234)/.55,0.,1.);
+    float heat=1.-u+.16*sin(47.*u+clock*81.)+.15*grain;
+    if(heat<.17)discard;
+    vec3 flame=mix(vec3(3.1,.29,.025),vec3(15.,6.,1.6),smoothstep(.2,1.,heat));
+    color=encode(flame);color.a=1.;
+  }else color=encode(haze(c,world));
+}`;
+  const groundFrag=flow+`in vec2 uv;
+uniform sampler2D mirrorTex;
+uniform vec4 vehicles[12];
+uniform int count;
+uniform float wet;
+float rect(vec2 p,vec2 halfSize){
+  vec2 d=abs(p)-halfSize;return length(max(d,0.))+min(max(d.x,d.y),0.);
+}
+float mask(float width,float x){float a=clamp(fwidth(x)*.55,.004,.28);return 1.-smoothstep(width-a,width+a,abs(x));}
+void main(){
+  vec2 p=(uv-.5)*vec2(size.x/size.y,1.)/focal;
+  float c=cos(pitch),s=sin(pitch);
+  vec3 d=vec3(forward*(c+p.y*s)+vec2(forward.y,-forward.x)*p.x,p.y*c-s);
+  if(flip<0.||d.z>=-.012){
+    color=encode(sky(normalize(vec3(d.xy,d.z*flip))));gl_FragDepth=1.;velocity=vec4(vec2(128./255.),1.,0.);return;
+  }
+  float dist=-eye.z/d.z;
+  vec2 w=eye.xy+dist*d.xy;
+  gl_FragDepth=clamp(1.001-.1/dist,0.,1.);
+  velocity=motionAt(vec3(w,0.),0.,dist);
+  vec2 grid=mod(w+40.,80.)-40.,q=abs(grid);
+  vec2 road=q.x<q.y?grid:grid.yx;
+  float x=abs(road.x),y=abs(road.y);
+  vec2 st=warp(w);
+  vec3 grain=texture(noiseTex,st*.32).rgb;
+  vec3 broad=vec3(pattern(st),pattern(st+7.),pattern(st-3.));
+  float pool=wet*smoothstep(.56,.68,broad.r+.045*(grain.g-.5));
+  float rough=mix(mix(.85,.2,wet),.008,pool);
+  float fleck=grain.r-.5;
+  vec3 albedo=vec3(.076,.093,.124)*(.72+.42*broad.r+.46*fleck);
+  albedo*=1.-.10*mask(.24,abs(x-1.85)-.73);
+  float line=mask(.065,x)*step(5.7,y)*mask(1.42,mod(y,6.)-3.);
+  line=max(line,mask(.056,x-3.43)*step(3.7,y));
+  line=max(line,mask(.65,y-4.89)*mask(.18,mod(road.x+.425,.85)-.425)*step(x,3.32));
+  albedo=mix(albedo,vec3(.65,.7,.74),line*(.93+.12*fleck));
+  if(x>3.7){
+    vec2 tile=abs(fract(w*.84)-.5);
+    albedo=vec3(.196,.229,.258)*(.97+fleck*.25-.23*step(.484,max(tile.x,tile.y)));
+    if(x<3.87)albedo=vec3(.49,.53,.59);
+    if(x>5.9)albedo=vec3(.045,.09,.072)*(.8+.38*grain.r);
+  }
+  // Soft projected building and car shadows plus contact occlusion.
+  vec2 b=mod(w,80.)-40.;
+  float wall=rect(b,vec2(32.));
+  float ao=.52+.48*smoothstep(0.,3.6,wall);
+  float shadow=shade(vec3(w,0.),vec3(0,0,1));
+  vec2 pole=vec2(x-4.75,mod(y,20.)-10.);
+  float amber=exp(-.069*dot(pole,pole))*step(y,39.99);
+  float lamps=0.,beam=0.;
+  for(int i=0;i<12;i++){
+    if(i>=count)break;
+    vec4 car=vehicles[i];vec2 delta=w-car.xy;
+    if(dot(delta,delta)>(i==0?400.:105.))continue;
+    mat2 R=mat2(car.z,-car.w,car.w,car.z);
+    vec2 loc=R*delta;
+    if(loc.x>2.){
+      float range=i==0?18.:10.;
+      float edge=abs(abs(loc.y)-.62)/(.25+loc.x*.22);
+      beam+=smoothstep(2.,3.4,loc.x)*(1.-smoothstep(3.,range,loc.x))*(1.-smoothstep(.24,1.,edge));
+    }
+    ao*=.14+.86*smoothstep(-.24,.82,rect(loc,vec2(2.06,.91)));
+
+    lamps+=exp(-abs(loc.x+2.35)*1.4-abs(abs(loc.y)-.68)*4.);
+  }
+  vec4 stone=texture(normalMap,st*(x>3.7?.18:.123));
+  vec3 normal=stone.xyz*2.-1.;
+  albedo*=mix(.43,1.,stone.a)*mix(1.,.5,wet);
+  normal.xy*=mix(.54,.14,line)*(1.-.4*wet)*(1.-.97*pool);
+  normal=normalize(normal);
+  vec3 col=albedo*ao*(vec3(.112,.18,.286)+gold*.43*shadow*max(dot(normal,sun),0.));
+  if(x<3.7){
+    vec2 jitter=vec2(dot(normal.xy,vec2(forward.y,-forward.x)),dot(normal.xy,forward))*vec2(.043,.083)*rough;
+    vec3 reflected=decode(textureLod(mirrorTex,uv+jitter,rough*rough*5.8).rgb);
+    float grazing=pow(1.-clamp(abs(dot(normalize(d),normal)),0.,1.),3.);
+    col+=reflected*ao*(.14+.55*grazing+.18*wet+.28*pool)*(1.-rough)*(.64+.72*broad.b);
+    col+=vec3(.44,.008,.003)*lamps*(1.-rough);
+  }
+  col+=ao*(albedo+.035)*(gold*.82*amber+vec3(.56,.74,1.)*beam*.93);
+  color=encode(haze(col,vec3(w,0.)));
+}`;
+  const postFrag=`in vec2 uv;
+uniform sampler2D scene;
+uniform float flare;
+uniform sampler2D flowMap;
+uniform highp sampler2D depthMap;
+float depthAt(vec2 at){return .1/(1.001-texture(depthMap,at).r);}
+out vec4 color;
+// Reconstruct view positions from the logarithmic depth channel.
+vec3 pointAt(vec2 st,float z){
+  return vec3((st-.5)*vec2(size.x/size.y,1.)/focal,1.)*z;
+}
+float occlusion(float z){
+  vec3 p=pointAt(uv,z);
+  vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+  if(z>48.||!(dot(n,n)>.5))return 1.;
+  if(dot(n,p)>0.)n=-n;
+  float sum=0.;
+  vec2 dir=vec2(.89,.456);
+  for(int i=0;i<6;i++){
+    vec2 at=uv+dir*(.055+.079*float(i))*focal*size.y/(size*z);
+    float depth=depthAt(at);
+    vec3 v=pointAt(at,depth)-p;
+    float r=length(v);
+    sum+=max(0.,(dot(v,n)-.006-.0006*z)/max(.01,r))*(1.-smoothstep(.15,.78,r));
+    dir=mat2(-.737,.676,-.676,-.737)*dir;
+  }
+  return 1.-min(.55,sum*.40);
+}
+vec3 aces(vec3 x){
+  return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);
+}
+void main(){
+  vec4 center=texture(flowMap,uv);
+  vec2 motion=(center.xy*255.-128.)/8.;
+  vec3 rgb=texture(scene,uv).rgb;
+  // Smooth high-contrast diagonal silhouettes without filtering flat surfaces.
+  vec2 px=1./size;
+  vec3 luma=vec3(.299,.587,.114);
+  float nw=dot(texture(scene,uv-px*.5).rgb,luma);
+  float ne=dot(texture(scene,uv+vec2(.5,-.5)*px).rgb,luma);
+  float sw=dot(texture(scene,uv+vec2(-.5,.5)*px).rgb,luma);
+  float se=dot(texture(scene,uv+px*.5).rgb,luma);
+  vec2 axis=vec2(sw+se-nw-ne,nw+sw-ne-se);
+  float contrast=max(abs(axis.x),abs(axis.y));
+  if(contrast>.026){
+    axis*=px*.78/contrast;
+    rgb=mix(rgb,(texture(scene,uv+axis).rgb+texture(scene,uv-axis).rgb)*.5,.68);
+  }
+  vec3 c=decode(rgb);
+  float span=length(motion);
+  if(span>.65){
+    float total=1.;
+    int taps=int(min(5.,ceil(span*.6)));
+    for(int i=1;i<=7;i++){
+      if(i>taps)break;
+      float t=float(i)/float(taps);
+      vec2 at=uv-motion*t/size;
+      vec4 sampleFlow=texture(flowMap,at);
+      if(abs(sampleFlow.a-center.a)>.001||abs(sampleFlow.b-center.b)>.023)continue;
+      float weight=1.-.55*t;
+      c+=weight*decode(texture(scene,at).rgb);
+      total+=weight;
+    }
+    c/=total;
+  }
+  c*=occlusion(depthAt(uv));
+  // Alpha is reserved for above-white exhaust emission.
+  if(flare>0.){
+    vec3 bloom=vec3(0.);
+    for(int i=0;i<16;i++){
+      float a=float(i)*2.4;
+      vec4 q=texture(scene,uv+vec2(cos(a),sin(a))*(1.+float(i)*.83)/size);
+      bloom+=decode(q.rgb)*q.a*(1.-float(i)/17.);
+    }
+    c+=bloom*.074;
+  }
+  c*=1.-.72*dot(uv-.5,uv-.5);
+  color=vec4(pow(aces(c*.96),vec3(.454545))+(hash(gl_FragCoord.xy)-.5)/255.,1.);
+}`;
+  function shader(type,src){
+    const sh=gl.createShader(type);gl.shaderSource(sh,header+src);gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+    return sh;
+  }
+  function program(v,f){
+    const p=gl.createProgram();
+    for(const sh of [shader(gl.VERTEX_SHADER,v),shader(gl.FRAGMENT_SHADER,light+f)]){
+      gl.attachShader(p,sh);gl.deleteShader(sh);
+    }
+    gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+    const loc={};
+    return {p,u:name=>loc[name]??(loc[name]=gl.getUniformLocation(p,name))};
+  }
+  const depthOnly=program(vert,`void main(){}`);
+  const litMesh=program(vert,meshFrag),ground=program(full,groundFrag),post=program(full,postFrag);
+  let vertices=[],indices=[];
+  function add(p,n,m){vertices.push(...p,...n,m);return vertices.length/7-1}
+  function quad(a,b,c,d){indices.push(a,b,c,a,c,d)}
+  function box(x,y,z,X,Y,Z,m){
+    const p=[x,y,z],r=[X/2,Y/2,Z/2];
+    for(let axis=0;axis<3;axis++)for(const side of [-1,1]){
+      const n=[0,0,0];n[axis]=side;
+      const k=vertices.length/7;
+      for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+        const a=p.slice(),b=(axis+1)%3,c=(axis+2)%3;
+        a[axis]+=side*r[axis];a[b]+=u*r[b];a[c]+=v*r[c];add(a,n,m);
+      }
+      quad(k,k+1,k+2,k+3);
+    }
+  }
+  function diff(a,b){return a.map((x,i)=>x-b[i])}
+  function cross([x,y,z],[a,b,c]){
+    const n=[y*c-z*b,z*a-x*c,x*b-y*a],l=Math.hypot(...n)||1;
+    return n.map(x=>x/l);
+  }
+  function skin(rows,cols,m,point,reverse=false){
+    const grid=Array.from({length:rows+1},(_,j)=>Array.from({length:cols},(_,i)=>point(j/rows,i*2*PI/cols)));
+    const base=vertices.length/7;
+    for(let j=0;j<=rows;j++)for(let i=0;i<cols;i++){
+      const next=(i+1)%cols,prev=(i+cols-1)%cols;
+      const a=diff(grid[j][next],grid[j][prev]);
+      const b=diff(grid[min(rows,j+1)][i],grid[max(0,j-1)][i]);
+      add(grid[j][i],reverse?cross(b,a):cross(a,b),m);
+      if(j<rows){
+        const k=base+j*cols;
+        quad(k+i,k+next,k+cols+next,k+cols+i);
+      }
+    }
+  }
+  function oval(x,y,z,a,b,c,m,cols=16){
+    skin(cols/2,cols,m,(u,t)=>{
+      const v=(u-.5)*3.1415;
+      return [x+a*cos(t)*cos(v),y+b*sin(t)*cos(v),z+c*sin(v)];
+    });
+  }
+  function loft(profile,cols,steps,m){
+    const signed=(x,e)=>Math.sign(x)*pow(abs(x),e);
+    skin((profile.length-1)*steps,cols,m,(t,a)=>{
+      const u=t*(profile.length-1),i=min(profile.length-2,Math.floor(u)),f=u-i;
+      const [z,back,front,width,e]=profile[i].map((b,k)=>{
+        const c=profile[i+1][k],a=profile[max(0,i-1)][k],d=profile[min(profile.length-1,i+2)][k];
+        return b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
+      });
+      return [(front+back)/2+(front-back)/2*signed(cos(a),e),width*signed(sin(a),e),z];
+    });
+  }
+  function upload(){
+    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+    const buffer=(target,arr)=>{
+      const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,arr,gl.STATIC_DRAW);
+    };
+    buffer(gl.ARRAY_BUFFER,new Float32Array(vertices));buffer(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices));
+    for(const [i,n,offset] of [[0,3,0],[1,3,12],[2,1,24]]){
+      gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,offset);
+    }
+    const length=indices.length;
+    vertices=[];indices=[];
+    return {vao,length};
+  }
+  function sedan(detail){
+    const cols=detail?112:36,steps=detail?3:1;
+    // Three-box body with a raised boot and a sloping bonnet.
+    loft([[.14,-1.92,1.87,.74,.36],[.2,-2.12,2.1,.85,.3],[.32,-2.205,2.19,.916,.28],
+      [.46,-2.223,2.21,.938,.28],[.535,-2.193,2.21,.94,.275],
+      [.59,-2.173,2.2,.946,.27],[.755,-2.158,2.155,.952,.29],
+      [.83,-2.151,2.044,.927,.32],[.874,-2.134,1.62,.901,.33],
+      [.9,-2.04,1.18,.87,.33],[.914,-1.67,.94,.795,.36],
+      [.92,-.69,.37,.045,.47]],cols,steps,0);
+    loft([[.863,-1.643,1.245,.886,.355],[.937,-1.52,1.115,.86,.38],
+      [1.125,-1.193,.82,.811,.4],[1.294,-.883,.527,.752,.427],
+      [1.357,-.732,.391,.695,.45],[1.38,-.63,.29,.623,.45]],cols,steps,1);
+    loft([[1.31,-.88,.513,.758,.428],[1.358,-.776,.438,.735,.44],
+      [1.405,-.621,.312,.667,.466],[1.434,-.486,.179,.511,.495],
+      [1.447,-.17,-.16,.01,.54]],cols,steps,0);
+    box(0,0,.189,3.52,1.58,.085,2);
+    box(-2.155,0,.247,.057,1.27,.094,2);
+    box(-2.181,0,.659,.034,.62,.186,2);
+    box(-2.202,0,.656,.012,.482,.111,7);
+    box(-2.193,0,.767,.027,.683,.017,3);
+    box(-2.163,0,.799,.023,.09,.029,3);
+    // Curved rear lamp housings, chrome surround and recessed grille.
+    function strip(side,start,end,z,r,x,m,bend=0){
+      skin(detail?20:8,detail?8:4,m,(u,a)=>{
+        const y=start+(end-start)*u;
+        const taper=.54+.46*Math.min(1,u*7,(1-u)*7);
+        return [x+.099*pow(y/.86,6)+.017*cos(a),side*y,z+bend*u+r*taper*sin(a)];
+      },true);
+    }
+    function grille(z,width,thickness,m){
+      box(m===3?2.232:2.218,0,z,.034,width,thickness,m);
+    }
+    grille(.509,.74,.399,2);
+    if(detail){
+      for(let k=0;k<8;k++)grille(.329+k*.051,.599+k*.025,.012,3);
+      box(-1.496,0,.955,.035,.36,.018,4);
+    }
+    for(const side of [-1,1]){
+      strip(side,.32,.867,.684,.096,-2.179,2,.03);
+      strip(side,.348,.846,.721,.019,-2.196,4,.032);
+      strip(side,.387,.838,.653,.012,-2.193,4,.029);
+      strip(side,.782,.852,.713,.046,-2.194,4,.004);
+      strip(side,.016,.774,.533,.008,-2.199,3);
+      if(detail){
+        strip(side,.432,.683,.687,.009,-2.193,3,.011);
+        strip(side,.575,.758,.361,.014,-2.22,4);
+        for(const x of [-.82,.27])oval(x,side*.945,.783,.09,.016,.014,3);
+        for(let k=0;k<9;k++)box(2.235,side*(.296+k*.012),.319+k*.049,.022,.019,.056,3);
+      }
+      oval(-2.169,side*.613,.252,.071,.098,.059,3);
+      oval(-2.192,side*.613,.253,.055,.079,.044,2);
+      oval(2.158,side*.622,.679,.057,.214,.066,2);
+      oval(2.185,side*.622,.698,.052,.19,.021,5);
+      box(-.05,side*.89,.226,2.14,.063,.088,2);
+      box(-.05,side*.92,.266,2.16,.017,.014,3);
+      oval(.84,side*.939,.968,.126,.129,.056,0);
+      oval(.777,side*.945,.965,.075,.115,.042,2);
+      for(const x of [-1.29,1.34]){
+        const y=side*.852,seg=detail?72:20;
+        const ring=(profile,m)=>skin(profile.length-1,seg,m,(f,a)=>{
+          const [dy,r]=profile[Math.round(f*(profile.length-1))];
+          return [x+r*cos(a),y+dy,.353+r*sin(a)];
+        },true);
+        ring([[-.139,.231],[-.135,.307],[-.107,.345],[-.07,.353],[.07,.353],[.107,.345],[.135,.307],[.139,.231]],6);
+        ring([[-.141,.001],[-.141,.232],[.141,.232],[.141,.001]],3);
+        const yp=y+side*.145;
+        if(detail){
+          oval(x,yp,.353,.053,.009,.053,3);
+          oval(x,yp+side*.01,.353,.026,.009,.026,6);
+          for(let k=0;k<5;k++)oval(x+.04*cos(k*PI*.4),yp+side*.01,.353+.04*sin(k*PI*.4),.007,.007,.007,6,8);
+        }
+        for(let k=0;k<10;k++){
+          const a=k*PI/5;
+          const face=(r,t)=>add([x+r*cos(t),yp,.353+r*sin(t)],[0,side,0],2);
+          quad(face(.055,a),face(.207,a+.05),face(.207,a+.43),face(.055,a+.28));
+        }
+        if(detail){
+          // Painted arches follow the wheel rather than a rectangular cutout.
+          for(let i=0;i<36;i++){
+            const edge=(j,r)=>add([x+r*cos(j*PI/36),side*.965,.353+r*sin(j*PI/36)],[0,side,0],2);
+            quad(edge(i,.353),edge(i,.383),edge(i+1,.383),edge(i+1,.353));
+          }
+        }
+      }
+    }
+    return upload();
+  }
+  const hero=sedan(true),far=sedan(false);
+  for(const side of [-1,1])skin(12,14,8,(u,t)=>[-2.234-.55*u,side*.613+.074*(1-u)*cos(t),.253+.042*(1-u)*sin(t)+.052*u*u]);
+  const jets=upload();
+  function neighborhood(seed){
+    for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+      if(i>0&&i<3&&j>0&&j<3)continue;
+      const x=14+i*17,y=14+j*17;
+      const h=3.08*(2+(seed*3+i*7+j*13)%4);
+      box(x,y,h/2,13.4,13.4,h,20);
+      box(x,y,h,13.87,13.87,.23,24);
+      box(x,y,h+.66,5.7,4.62,1.2,21);
+      box(x,y,3.05,13.82,13.82,.23,21);
+      box(x,y,.28,13.54,13.54,.56,21);
+    }
+    for(let i=0;i<4;i++)for(const s of [0,1]){
+      const edge=s?75.25:4.75,span=10+20*i;
+      for(const [x,y] of [[edge,span],[span,edge]]){
+        box(x,y,2.45,.094,.094,4.9,21);
+        box(x,y,4.83,.41,.42,.27,22);
+        box(x,y,5.02,.51,.52,.12,21);
+        box(x,y,.365,.22,.22,.73,21);
+      }
+      const pos=22.6+17*i;
+      if(i<3)for(const [x,y] of [[s?73.6:6.4,pos],[pos,s?73.6:6.4]]){
+        box(x,y,1.45,.29,.29,2.9,21);
+        oval(x,y,3.47,1.71,1.74,2.26,23,8);
+        oval(x+.65,y-.44,3.28,1.39,1.48,1.52,23,8);
+      }
+    }
+    return upload();
+  }
+  const city=[0,1,2,3].map(neighborhood);
+  function texture(){
+    const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+    for(const dim of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,dim,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    return tex;
+  }
+  const roughMap=texture(),texels=new Uint8Array(256*256*4);
+  let seed=843;
+  for(let i=0;i<texels.length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    texels[i]=seed>>>24;
+  }
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,texels);
+  for(const dim of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,dim,gl.REPEAT);
+  gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  const normalMap=texture(),normals=new Uint8Array(texels.length);
+  // Seamless fractured stone height field, sampled at warped world coordinates.
+  const idx=(x,y)=>(y&255)*256+(x&255);
+  const heights=new Float32Array(65536);
+  const sites=Array.from({length:19},(_,i)=>[texels[i*4],texels[i*4+1]]);
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    const i=idx(x,y),px=x+3*sin(y*PI/16)+sin(y*PI/4),py=y+4*sin(x*PI/32)+sin(x*PI/8);
+    let a=1e6,b=a;
+    for(const [u,v] of sites){
+      const dx=abs(px-u),dy=abs(py-v);
+      const d=min(dx,256-dx)**2+min(dy,256-dy)**2;
+      if(d<a){b=a;a=d}else b=min(d,b);
+    }
+    const crack=max(0,1-(Math.sqrt(b)-Math.sqrt(a))*.57);
+    normals[4*i+3]=255*(1-crack);
+    heights[i]=texels[4*i]/520-1.7*crack;
+  }
+  const heightAt=(x,y)=>heights[idx(x,y)];
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    const dx=heightAt(x-1,y)-heightAt(x+1,y),dy=heightAt(x,y-1)-heightAt(x,y+1);
+    const k=127/Math.hypot(dx,dy,1);
+    normals.set([128+k*dx,128+k*dy,128+k],4*(256*y+x));
+  }
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,normals);
+  for(const dim of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,dim,gl.REPEAT);
+  gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  function target(withFlow=false){
+    const vectors=withFlow?texture():null;
+    const tex=texture(),fb=gl.createFramebuffer(),depth=texture();
+    let width,height;
+    return {tex,vectors,depth,bind(w,h){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+      if(width!==w||height!==h){
+        width=w;height=h;
+        gl.bindTexture(gl.TEXTURE_2D,tex);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB10_A2,w,h,0,gl.RGBA,gl.UNSIGNED_INT_2_10_10_10_REV,null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+        if(vectors){
+          gl.bindTexture(gl.TEXTURE_2D,vectors);
+          for(const filter of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,filter,gl.NEAREST);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,vectors,0);
+          gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+        }
+        gl.bindTexture(gl.TEXTURE_2D,depth);
+        for(const filter of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,filter,gl.NEAREST);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,w,h,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depth,0);
+        if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Framebuffer');
+      }
+      gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
+    }};
+  }
+  const shadowTex=texture(),sunBuffer=gl.createFramebuffer();
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,1024,1024,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,sunBuffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadowTex,0);
+  gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
+  const scene=target(true),mirror=target();
+  const colors=[[.59,.655,.736],[.46,.063,.035],[.69,.71,.74],[.09,.185,.34],[.16,.26,.235],[.37,.235,.12]];
+  const shadow=new Float32Array(48);
+  let history,flareUntil=0;
+  let avg=20,frames=0,previous=0,tier=1;
+  function bindTexture(n,t){gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(gl.TEXTURE_2D,t)}
+  function draw(host,traffic,now,reduced,wet){
+    if(gl.isContextLost())return false;
+    const dt=now-previous;previous=now;
+    if(dt>0&&dt<180)avg=avg*.94+dt*.06;
+    if(++frames%60===0){
+      if(avg>33&&tier>0)tier--;
+      else if(avg<21&&tier<2)tier++;
+    }
+    const width=canvas.clientWidth,height=canvas.clientHeight;
+    if(!width||!height)return false;
+    // Preserve street and vehicle detail before spending more on reflections.
+    const ratio=min(devicePixelRatio||1,Math.sqrt([1450000,1850000,2250000][tier]/(width*height)));
+    const w=Math.round(width*ratio),h=Math.round(height*ratio);
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+    const a=host.heading_rad,c=cos(a),s=sin(a),portrait=w<h;
+    const f=portrait?.676:1.03,pitch=portrait?.142:.166;
+    const shift=portrait?.3:1.14;
+    const ex=host.x-8.55*c+shift*s,ey=host.y-8.55*s-shift*c;
+    const cars=[host,...traffic.filter(v=>!v.ghost&&v.z>-10&&v.z<135&&abs(v.x)<20+(v.z+10)*w/h).map(v=>({...v,x:host.x+v.z*c+v.x*s,y:host.y+v.z*s-v.x*c}))];
+    const n=min(12,cars.length);
+    for(let i=0;i<n;i++){
+      const v=cars[i];shadow.set([v.x,v.y,cos(v.heading_rad),sin(v.heading_rad)],4*i);
+    }
+    const valid=history&&history.host===host&&history.w===w&&history.h===h&&dt>0&&dt<150&&Math.hypot(ex-history.camera[0],ey-history.camera[1])<8;
+    if(!valid)flareUntil=0;
+    else if(!reduced&&host.v>19&&history.v>host.v&&history.accelerating&&!host.braking)flareUntil=now+155;
+    const camera=[ex,ey,c,s],poses=new Map();
+    for(const v of cars)poses.set(v.vehicle_id,[v.x,v.y,cos(v.heading_rad),sin(v.heading_rad)]);
+    function use(prog,flip){
+      gl.useProgram(prog.p);
+      gl.uniform3f(prog.u('shadowCenter'),Math.round(host.x+18*c),Math.round(host.y+18*s),3);
+      if(prog!==post&&prog!==depthOnly){
+        gl.uniform1i(prog.u('shadowMap'),3);gl.uniform1i(prog.u('normalMap'),2);gl.uniform1i(prog.u('noiseTex'),0);
+        gl.uniform4fv(prog.u('lastCamera'),valid?history.camera:camera);
+        gl.uniform1f(prog.u('exposure'),valid&&!reduced&&flip>0?min(1,10/dt):0);
+      }
+      gl.uniform3f(prog.u('eye'),ex,ey,portrait?4.25:3.63);
+      gl.uniform2f(prog.u('forward'),c,s);gl.uniform2f(prog.u('size'),w,h);
+      gl.uniform1f(prog.u('pitch'),pitch);gl.uniform1f(prog.u('focal'),f);gl.uniform1f(prog.u('flip'),flip);
+    }
+    const X=Math.floor(host.x/80),Y=Math.floor(host.y/80);
+    gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+    for(const flip of [0,-1,1]){
+      const mesh=flip===0?depthOnly:litMesh;
+      if(flip===0){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,sunBuffer);gl.viewport(0,0,1024,1024);gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.4,2);
+      }else{
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      const reflected=flip<0;
+      if(reflected){
+        const divisor=wet?(tier===0?3:2):(tier===0?5:4);
+        mirror.bind(max(1,Math.floor(w/divisor)),max(1,Math.floor(h/divisor)));
+      }else scene.bind(w,h);
+      bindTexture(3,shadowTex);
+      if(flip>0){
+        bindTexture(1,mirror.tex);gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+      }
+      use(ground,flip);gl.bindVertexArray(null);
+      bindTexture(2,normalMap);gl.uniform1i(ground.u('normalMap'),2);
+      bindTexture(0,roughMap);bindTexture(1,reflected?roughMap:mirror.tex);
+      gl.uniform1i(ground.u('noiseTex'),0);gl.uniform1i(ground.u('mirrorTex'),1);
+      gl.uniform1i(ground.u('count'),n);gl.uniform4fv(ground.u('vehicles[0]'),shadow);gl.uniform1f(ground.u('wet'),wet);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      }
+      const reflected=flip<0;
+      use(mesh,flip);
+      gl.uniform1f(mesh.u("clock"),now*.001);
+      gl.uniform1f(mesh.u('objectId'),0);
+      function render(obj,x,y,c,s,sx=1,sy=1,sz=1){
+        gl.uniform3f(mesh.u('origin'),x,y,0);
+        gl.uniform2f(mesh.u('heading'),c,s);
+        gl.uniform3f(mesh.u('scale'),sx,sy,sz);
+        gl.bindVertexArray(obj.vao);
+        gl.drawElements(gl.TRIANGLES,obj.length,gl.UNSIGNED_INT,0);
+      }
+      for(let i=X-2;i<=X+2;i++)for(let j=Y-2;j<=Y+2;j++){
+        const dx=i*80+40-ex,dy=j*80+40-ey,z=dx*c+dy*s;
+        if(flip===0?dx*dx+dy*dy>132*132:z< -57||z>191||abs(dx*s-dy*c)>65+max(0,z+55)*w/h*.67/f)continue;
+        render(city[(i*7+j)&3],i*80,j*80,1,0);
+      }
+      cars.forEach((v,i)=>{
+        const prior=valid&&history.poses.get(v.vehicle_id);
+        gl.uniform4fv(mesh.u('lastCar'),prior&&Math.hypot(v.x-prior[0],v.y-prior[1])<9?prior:poses.get(v.vehicle_id));
+        gl.uniform1f(mesh.u('objectId'),i+1);
+        gl.uniform3fv(mesh.u('paint'),colors[i?1+Number(v.vehicle_id.match(/\d+$/)?.[0]||i)%5:0]);
+        gl.uniform1f(mesh.u('brake'),v.braking?1:0);
+        if(!i&&now<flareUntil&&flip!==0)render(jets,v.x,v.y,c,s);
+        render(flip===1&&(!i||v.z<12&&v.z>-5)?hero:far,v.x,v.y,cos(v.heading_rad),sin(v.heading_rad),
+          (v.length_m||4.44)/4.44,(v.width_m||1.94)/1.94,i&&v.length_m>5?1.13:1);
+      });
+    }
+    gl.disable(gl.DEPTH_TEST);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
+    use(post,1);gl.uniform1f(post.u("flare"),now<flareUntil?1:0);bindTexture(0,scene.tex);gl.uniform1i(post.u('scene'),0);
+    bindTexture(4,scene.depth);gl.uniform1i(post.u('depthMap'),4);
+    bindTexture(1,scene.vectors);gl.uniform1i(post.u('flowMap'),1);
+    history={host,camera,poses,w,h,v:host.v,accelerating:valid&&host.v>history.v};
+    gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
+    return true;
+  }
+  return draw;
+}
+
+let townDraw;
+function frame(t){
+  requestAnimationFrame(frame);
+  if(document.hidden||t-lastFrame<(town?31:14))return;
+  if(lastFrame>start+duration && !localView.alerts?.length && t-lastFrame<250)return;
+  const cars=motion.map(m=>at(m,t));
+  const host=town?town.car:cars.find(v=>v.vehicle_id===ego?.vehicle_id)||{x:0,y:0,heading_rad:0};
+  const traffic=cars.filter(v=>v.vehicle_id!==host.vehicle_id).map(v=>({...v,...relative(v,host)}));
+  for(const e of localView.security_events||[]){
+    if(!e.accepted&&Date.now()-spoofGhostSeenAt.get(securityEventKey(e))<spoofGhostLifetimeMs){
+      const loc=Number.isFinite(e.x)&&Number.isFinite(e.y)?relative({...e,heading_rad:host.heading_rad},host):{x:0,z:10,yaw:0};
+      traffic.push({...loc,ghost:true});
+    }
+  }
+  if(!ego)traffic.length=0;
+
+  const {g,w,h}=surface(road),portrait=w<=720&&h>w;
+  const horizon=h*(portrait?.445:.38),base=h*(portrait?.727:.72);
+  const f=Math.min(w*(portrait?1.25:.64),h*.93),distance=12;
+  const altitude=(base-horizon)*distance/f;
+  const middle=roadCentre(host);
+  const P=(x,z,y=0)=>[w/2+(x-middle)*f/Math.max(.5,z+distance),horizon+(altitude-y)*f/Math.max(.5,z+distance)];
+  const phase=reduced.matches?0:host.x*Math.cos(host.heading_rad)+host.y*Math.sin(host.heading_rad);
+  lastFrame=t;
+  minimap(traffic,phase,host);
+  if(town){
+    const layer=byId('town-gl');
+    layer.hidden=false;
+    try{
+      if(townDraw===undefined)townDraw=createTownRenderer(layer);
+      if(townDraw&&townDraw(host,traffic,t,reduced.matches,localConfig.decel_mps2===4?1:0)){
+        road.style.visibility='hidden';
+        return;
+      }
+    }catch(error){console.warn('Demo graphics fallback',error);townDraw=null}
+    layer.hidden=true;road.style.visibility='';
+    streets(g,P,host,horizon,w,h);
+  }else{
+  const glow=g.createRadialGradient(w/2,base,0,w/2,base,Math.min(w*.66,h*.61));
+  glow.addColorStop(0,'#111c2c');glow.addColorStop(.6,'#06090e');glow.addColorStop(1,'#000');
+  g.fillStyle=glow;g.fillRect(0,horizon,w,h-horizon);
+  const drawLine=(a,b,color,width=1)=>line(g,[P(...a),P(...b)],color,width);
+  if(host.occluded){
+    g.fillStyle=gradient(g,horizon,horizon+h*.18,['#52607288','#38465a00']);
+    g.fillRect(0,horizon,w,h*.18);
+  }
+  const fade=gradient(g,horizon,h,['#000','#363f5080','#2d344073','#15182055']);
+  for(let x=-13;x<=13;x+=.8)drawLine([x,-8],[x,140],fade,.65);
+  for(let z=-8-phase%1;z<110;z++)drawLine([-15,z],[15,z],fade,.65);
+  const center=intersection(traffic), junction=center!==null&&center>-14&&center<130;
+  const L=middle-3.7,R=middle+3.7,near=center-3.7,far=center+3.7,r=2.1;
+  const pavement=gradient(g,horizon,h,['#04070a','#18202b','#0b1017']);
+  const edge=gradient(g,horizon,h,['#000','#95a6bc','#52657a','#222d3d']);
+  const paint=(poly,color)=>line(g,poly.map(([x,z])=>P(x,Math.max(-9,z))),color,1,true);
+  const box=(x1,z1,x2,z2,color)=>{
+    if(z2>z1&&z2>-9)paint([[x1,z1],[x2,z1],[x2,z2],[x1,z2]],color)
+  };
+  const stripe='#b7c6d7bb';
+  if(junction){
+    // Each corner is a quarter-circle kerb joining the two approaches.
+    const corners=[];
+    for(const [x,z,sx,sz] of [[L,near,-1,-1],[L,far,-1,1],[R,far,1,1],[R,near,1,-1]]){
+      const arc=[];
+      for(let i=0;i<=12;i++){
+        const a=i*Math.PI/24;
+        arc.push([x+sx*r*(1-Math.cos(a)),z+sz*r*(1-Math.sin(a))]);
+      }
+      corners.push([[x,sz<0?-9:140],...arc,[sx*65,z]]);
+    }
+    paint([...corners[0],...corners[1].slice().reverse(),...corners[2],...corners[3].slice().reverse()],pavement);
+    for(const c of corners)line(g,c.map(([x,z])=>P(x,Math.max(-9,z))),edge,1.9);
+    for(const sign of [-1,1]){
+      const z=sign<0?near:far,x=sign<0?L:R;
+      const stop=z+sign*4.25;
+      box(sign<0?L:1.85,stop-.12,sign<0?1.85:R,stop+.12,stripe);
+      const side=x+sign*4.25;
+      box(side-.12,sign<0?center:near,side+.12,sign<0?far:center,stripe);
+      for(let i=4;i<60;i+=5)box(x+sign*i-1,center-.065,x+sign*i+1,center+.065,stripe);
+    }
+  }
+  if(!junction){
+    box(L,-9,R,140,pavement);
+    for(const x of [L,R])drawLine([x,-8],[x,140],edge,1.65);
+  }
+  for(let z=-12-phase%6;z<120;z+=6){
+    if(junction&&z<far+3.8&&z+2.8>near-3.8)continue;
+    box(middle-.047,z,middle+.047,z+2.8,'#8893a4be');
+  }
+
+  g.fillStyle=gradient(g,horizon,horizon+h*.23,['#000','#0007','#0000']);g.fillRect(0,horizon,w,h*.23);
+  }
+  const vehicles=[...traffic,{...host,x:0,z:0,yaw:0,own:true}].sort((a,b)=>b.z-a.z);
+  for(const v of vehicles){
+    if(v.z< -5||v.z>(town?110:220))continue;
+    if(town&&!v.own&&!streetVisible(host,v))continue;
+    const [x,y]=P(v.x,v.z);
+    if(x< -120||x>w+120)continue;
+    if(!v.own&&localView.alerts?.some(a=>a.other_vehicle_id===v.vehicle_id)){
+      g.strokeStyle='#ff784f';g.lineWidth=2;g.globalAlpha=reduced.matches?1:.72+.26*Math.cos(t/130);
+      g.beginPath();g.ellipse(x,y,Math.max(18,1.7*f/(v.z+distance)),Math.max(6,.65*f/(v.z+distance)),0,0,Math.PI*2);g.stroke();g.globalAlpha=1;
+    }
+    car(g,P,v,v.own,v.ghost);
+  }
+}
+requestAnimationFrame(frame);
+
+let feedbackTimer;
+new MutationObserver(()=>{
+  clearTimeout(feedbackTimer);
+  if(feedback.textContent)feedbackTimer=setTimeout(()=>{feedback.textContent=''},3800);
+}).observe(feedback,{childList:true});
+
+    initializeConnection();
+  </script>
+  <script src="./assistant.js?v=direction-8"></script>
+</body>
+</html>
