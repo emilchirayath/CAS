@@ -315,7 +315,7 @@ select{display:block;width:100%;padding:9px;margin-top:6px;background:#0a0c10;co
 .column>.card:last-child{height:auto;display:block;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible}
 .feed-heading,#alerts li{border-radius:13px;border:1px solid #ffffff26;background:linear-gradient(118deg,#181a1ef5,#0d0e10f5);box-shadow:0 4px 12px #0004}
 .feed-heading{display:flex}
-#alerts{display:grid;gap:9px;max-height:calc(100dvh - 174px);margin-top:9px;padding:0;overflow:auto}
+#alerts{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:var(--bar-height);align-content:start;scrollbar-width:none;gap:9px;max-height:calc(100dvh - 174px);margin-top:9px;padding:0;overflow:auto}
 #alerts:empty{display:none}
 #alerts li{flex-wrap:nowrap;padding:13px;gap:10px}
 @media(max-width:860px){
@@ -327,9 +327,9 @@ select{display:block;width:100%;padding:9px;margin-top:6px;background:#0a0c10;co
  .column>.card:last-child{top:28%;width:calc(100% - 24px)}
  .feed-heading{padding:6px 11px;border-radius:9px}
  .feed-heading h3{font-size:13px}
- #alerts{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:4px;max-height:17dvh}
+ #alerts{gap:4px;margin-top:4px;max-height:17dvh}
  #alerts li{padding:6px;border-radius:8px}
- #alerts li:only-child{grid-column:1/-1}
+
  .feed-symbol{display:none}.feed-title{font-size:11px}.feed-detail{font-size:10px;line-height:1.2}.feed-copy{gap:2px}
  
  .stats{width:calc(100% - 82px);left:auto;right:12px;transform:none}
@@ -337,6 +337,7 @@ select{display:block;width:100%;padding:9px;margin-top:6px;background:#0a0c10;co
 /* Dimension shared by the driver bar, feed heading and each event. */
 :root{--bar-height:52px}
 .topbar,.feed-heading,#alerts li{box-sizing:border-box;height:var(--bar-height);min-height:var(--bar-height);padding-block:0;align-items:center}
+.feed-heading,#alerts li{width:100%;min-width:0;max-height:var(--bar-height);margin:0}
 #alerts li{padding-inline:12px}
 .feed-copy{gap:2px}
 .feed-title,.feed-detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.24}
@@ -351,7 +352,7 @@ select{display:block;width:100%;padding:9px;margin-top:6px;background:#0a0c10;co
  :root{--bar-height:44px}
  .feed-title{font-size:11px}
  .feed-detail{font-size:10px}
- #alerts{max-height:calc(2 * var(--bar-height) + 4px)}
+ #alerts{max-height:min(32dvh,calc(4 * var(--bar-height) + 12px))}
 }
 @media(max-height:540px) and (orientation:landscape){:root{--bar-height:42px}}
 #wave{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:30px;height:30px;color:#abb4c1}
@@ -381,7 +382,8 @@ body.driving .picker,body.driving .picker+.menu-separator,body.driving #more-sce
 #sensor-badge{position:fixed;z-index:3;top:5px;left:50%;transform:translateX(-50%);color:#ffda87;background:#16191d;padding:6px 12px;border-radius:8px}
 @media(max-width:720px){.menu-panel{max-width:calc(100vw - 24px);max-height:70dvh}.trip-tools select,.trip-tools button{min-height:44px}#sensor-badge{top:auto;bottom:68px;max-width:90vw;font-size:11px}}
 /* Glass dashboard */
-:root{--bar-height:34px}
+#connection{background:transparent;border:0;box-shadow:none;padding:0;min-width:0}
+#connection .connection-dot{display:none}
 .topbar{border:none;background:none;box-shadow:none;isolation:isolate}
 .topbar::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none}
 .topbar::before,.feed-heading,#alerts li,.stats,.menu-trigger,.menu-trigger:hover{
@@ -394,16 +396,12 @@ body.driving .picker,body.driving .picker+.menu-separator,body.driving #more-sce
 .menu-trigger{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box}
 .menu-trigger:hover{color:white}
 .menu-panel{bottom:62px}
-.stats{height:26px;padding-block:0;box-sizing:border-box}
-.feed-symbol{width:26px;height:26px;flex-basis:26px;border-radius:8px}
-.feed-copy{gap:0}
 .menu-panel details>summary{position:relative}
 .menu-panel details>summary::-webkit-details-marker{display:none}
 .menu-panel details>summary .chevron{right:19px}
 .menu-panel details[open]>summary .chevron{transform:translateY(-50%) rotate(180deg)}
 #voice-info{display:none!important}
-@media(max-width:860px){.stats{height:22px}}
-@media(max-width:720px) and (orientation:portrait){.stats{height:44px;width:calc(100% - 90px)}}
+.stats{border:1px solid transparent}
 </style>
 
 <meta name="theme-color" content="#000000" />
